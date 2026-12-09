@@ -6,7 +6,7 @@ A small tool I built to check that a trading backtest wasn't quietly changed aft
 
 ## Why I made this
 
-[Write 2-3 sentences in your own words: what got you interested in this? A course, a project you saw, a problem you ran into with backtests?]
+I got interested in how easy it is to make a backtest look better than it is I wanted to see whether a result could be locked in at the moment it was produced, so that anyone could rerun it later and check that nothing had changed.
 
 Backtests are easy to fudge, even by accident. Tweak a window, drop a few rows, rerun until it looks good. I wanted a way to
 lock a result in so anyone can rerun it later and see if it still matches.
