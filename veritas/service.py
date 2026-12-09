@@ -12,6 +12,7 @@ import pandas
 from .config import PROJECT_ROOT, data_dir
 from .integrity import canonical_json_hash, sha256_bytes, sha256_file, source_tree_hash
 from .quant import backtest_ma, load_prices
+from . import chain as chainmod
 from .registry import FIELDS, LocalRegistry, compute_record_hash
 from .signing import verify_signature
 
@@ -58,20 +59,62 @@ def run_experiment(data_path: str | Path, fast: int, slow: int, cost_bps: float 
     }
 
 
+def archive_dataset(data_path: str | Path, dataset_hash: str) -> Path:
+    folder = data_dir() / "datasets"
+    folder.mkdir(exist_ok=True)
+    target = folder / f"{dataset_hash[:16]}.csv"
+    if not target.exists():
+        shutil.copyfile(data_path, target)
+    return target
+
+
+def preregister(data_path: str | Path, fast: int, slow: int, cost_bps: float = 5.0,
+                risk_free_rate: float = 0.0, hypothesis: str = "",
+                registry_path: str | Path | None = None) -> dict:
+    prices = load_prices(str(data_path))
+    if fast < 2 or slow <= fast:
+        raise ValueError("Require 2 <= fast < slow")
+    if cost_bps < 0:
+        raise ValueError("Transaction costs cannot be negative")
+    if len(prices) <= slow + 2:
+        raise ValueError(f"Need more than slow + 2 ({slow + 2}) price observations")
+    config = build_config(fast, slow, cost_bps, risk_free_rate)
+    dataset_hash = sha256_file(data_path)
+    record = {
+        "kind": "preregistration",
+        "name": f"PLAN_MA_{fast}_{slow}",
+        "hypothesis": hypothesis.strip()[:1000],
+        "code_hash": code_hash(),
+        "dataset_hash": dataset_hash,
+        "config_hash": canonical_json_hash(config),
+        "config": config,
+        "environment": environment(),
+        "dataset_file": str(archive_dataset(data_path, dataset_hash)),
+    }
+    return LocalRegistry(registry_path).register(record)
+
+
 def create_experiment(data_path: str | Path, fast: int, slow: int, cost_bps: float = 5.0,
-                      risk_free_rate: float = 0.0, registry_path: str | Path | None = None):
+                      risk_free_rate: float = 0.0, registry_path: str | Path | None = None,
+                      prereg_id: int | None = None):
     run = run_experiment(data_path, fast, slow, cost_bps, risk_free_rate)
     h, report = run["hashes"], run["report"]
+    reg = LocalRegistry(registry_path)
+    if prereg_id is not None:
+        plan = reg.get(prereg_id)
+        if plan is None or plan.get("kind") != "preregistration":
+            raise ValueError(f"#{prereg_id} is not a registered plan")
+        if plan["config_hash"] != h["config_hash"] or plan["dataset_hash"] != h["dataset_hash"]:
+            raise ValueError(f"This run does not match plan #{prereg_id}: parameters or data differ from what was locked")
     root = data_dir()
-    (root / "datasets").mkdir(exist_ok=True)
     (root / "reports").mkdir(exist_ok=True)
-    dataset_file = root / "datasets" / f"{h['dataset_hash'][:16]}.csv"
-    if not dataset_file.exists():
-        shutil.copyfile(data_path, dataset_file)
+    dataset_file = archive_dataset(data_path, h["dataset_hash"])
     report_file = root / "reports" / f"{h['report_hash'][:16]}.json"
     report_file.write_bytes(report_bytes(report))
     record = {
+        "kind": "experiment",
         "name": f"MA_CROSSOVER_{fast}_{slow}",
+        **({"prereg_id": prereg_id} if prereg_id is not None else {}),
         **h,
         "config": run["config"],
         "environment": environment(),
@@ -79,11 +122,11 @@ def create_experiment(data_path: str | Path, fast: int, slow: int, cost_bps: flo
         "dataset_file": str(dataset_file),
         "report_file": str(report_file),
     }
-    return LocalRegistry(registry_path).register(record), report
+    return reg.register(record), report
 
 
 def verify_experiment(experiment_id: int, data_path: str | Path | None = None,
-                      registry_path: str | Path | None = None) -> dict:
+                      registry_path: str | Path | None = None, anchor=None) -> dict:
     reg = LocalRegistry(registry_path)
     record = reg.get(experiment_id)
     if record is None:
@@ -91,6 +134,12 @@ def verify_experiment(experiment_id: int, data_path: str | Path | None = None,
     data = Path(data_path) if data_path else Path(record.get("dataset_file", ""))
     if not data.is_file():
         raise FileNotFoundError("Archived dataset is missing; supply the original CSV to verify")
+    if record.get("kind") == "preregistration":
+        checks = {"dataset_hash": sha256_file(data) == record["dataset_hash"],
+                  "config_hash": canonical_json_hash(record["config"]) == record["config_hash"]}
+        chain = reg.check_chain()
+        return {"experiment_id": experiment_id, "kind": "preregistration", "checks": checks,
+                "chain_ok": chain["ok"], "chain": chain, "verified": all(checks.values()) and chain["ok"]}
     cfg = record["config"]
     run = run_experiment(data, cfg["fast_window"], cfg["slow_window"],
                          cfg["transaction_cost_bps"], cfg["annual_risk_free_rate"])
@@ -101,6 +150,46 @@ def verify_experiment(experiment_id: int, data_path: str | Path | None = None,
     result["chain"] = chain
     result["environment_match"] = record.get("environment") in (None, environment())
     result["verified"] = result["verified"] and chain["ok"]
+    if record.get("prereg_id") is not None:
+        plan = reg.get(record["prereg_id"])
+        matches = bool(plan and plan.get("kind") == "preregistration" and plan["id"] < record["id"]
+                       and plan["config_hash"] == record["config_hash"]
+                       and plan["dataset_hash"] == record["dataset_hash"])
+        result["prereg"] = {"id": record["prereg_id"], "matches": matches}
+        result["verified"] = result["verified"] and matches
+    result["onchain"] = check_onchain(experiment_id, run["hashes"], anchor)
+    if result["onchain"]["checked"]:
+        result["verified"] = result["verified"] and result["onchain"]["match"]
+    return result
+
+
+def check_onchain(experiment_id: int, hashes: dict, anchor=None) -> dict:
+    stored = chainmod.load_anchors().get(experiment_id)
+    if stored is None:
+        return {"anchored": False, "checked": False}
+    anchor = anchor or chainmod.from_env()
+    if anchor is None:
+        return {"anchored": True, "checked": False, "tx_hash": stored["tx_hash"], "reason": "no chain configured"}
+    try:
+        match = anchor.matches(stored["onchain_id"], hashes)
+    except Exception as exc:
+        return {"anchored": True, "checked": False, "tx_hash": stored["tx_hash"], "reason": str(exc)[:120]}
+    return {"anchored": True, "checked": True, "match": match, "tx_hash": stored["tx_hash"]}
+
+
+def anchor_experiment(experiment_id: int, anchor=None, registry_path: str | Path | None = None) -> dict:
+    record = LocalRegistry(registry_path).get(experiment_id)
+    if record is None:
+        raise KeyError(experiment_id)
+    if record.get("kind") == "preregistration":
+        raise ValueError("Anchor the experiment, not the plan")
+    if experiment_id in chainmod.load_anchors():
+        raise ValueError("Already anchored")
+    anchor = anchor or chainmod.from_env()
+    if anchor is None:
+        raise ValueError("No chain configured: set VERITAS_RPC_URL, VERITAS_PRIVATE_KEY and VERITAS_CONTRACT")
+    result = anchor.anchor(record)
+    chainmod.save_anchor(result)
     return result
 
 
@@ -108,6 +197,8 @@ def export_bundle(experiment_id: int, out_path: str | Path, registry_path: str |
     record = LocalRegistry(registry_path).get(experiment_id)
     if record is None:
         raise KeyError(experiment_id)
+    if record.get("kind") == "preregistration":
+        raise ValueError("Plans have no report to bundle")
     out = Path(out_path)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("record.json", json.dumps(record, indent=2, sort_keys=True))

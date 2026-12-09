@@ -38,6 +38,7 @@ What it does **not** prove: that the data was honest or that the strategy is any
 | `veritas/service.py` | Run, register, verify, export and verify proof bundles |
 | `veritas/registry.py` | JSON registry with hash chain and chain checking |
 | `veritas/signing.py` | Ed25519 key creation, signing and signature checks |
+| `veritas/chain.py` | Writes hashes to the smart contract and checks them (web3) |
 | `veritas/api.py` | FastAPI app: REST endpoints and serves the UI |
 | `veritas/cli.py` | Command-line interface |
 | `veritas/config.py` | Data folder location (`VERITAS_DATA_DIR`) and upload limit |
@@ -119,6 +120,16 @@ it posts the form to `/api/run` and `/api/register`, draws the equity curve as i
 `ExperimentRegistry.sol` stores the four hashes as `bytes32`, the researcher's address, a timestamp and a version, and offers
 `verifyHashes`. It is a separate component: the Python app does not talk to it yet.
 
+### 4.7 Plans and anchoring (`service.py`, `chain.py`)
+
+- `preregister` stores a record of kind `preregistration`: the config, the dataset hash and the hypothesis, signed and chained like any other record.
+  `create_experiment(..., prereg_id=N)` recomputes the config and dataset hashes and raises an error if they differ from the plan.
+  Verifying an experiment also checks that its plan exists, came earlier, and still matches.
+- `anchor_experiment` calls `registerExperiment` on the contract and saves the transaction in `data/anchors.json` (kept outside the chain on purpose).
+  `verify_experiment` then asks the contract `verifyHashes` with the freshly recomputed hashes. An attacker who rewrites the local registry and
+  re-signs it still can't change what is on the chain, so the check fails.
+- The anchoring test deploys the compiled contract to an in-memory chain (`tests/fixtures/ExperimentRegistry.json`), so it runs without a node.
+
 ## 5. How to use it
 
 ### Setup
@@ -127,7 +138,7 @@ it posts the form to `/api/run` and `/api/register`, draws the equity curve as i
 python -m venv .venv
 source .venv/bin/activate         # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python -m pytest -q               # expect: 19 passed
+python -m pytest -q               # expect: 24 passed
 ```
 
 ### Web UI
@@ -149,11 +160,13 @@ Open <http://127.0.0.1:8000>:
 ```bash
 python scripts/generate_sample_data.py
 python -m veritas.cli backtest --data data/sample_prices.csv --fast 20 --slow 50
-python -m veritas.cli register --data data/sample_prices.csv --fast 20 --slow 50
+python -m veritas.cli preregister --data data/sample_prices.csv --fast 20 --slow 50 --hypothesis "trend beats cash"
+python -m veritas.cli register --data data/sample_prices.csv --fast 20 --slow 50 --plan 1
 python -m veritas.cli list
-python -m veritas.cli verify --id 1
+python -m veritas.cli verify --id 2
+python -m veritas.cli anchor --id 2        # needs the env vars from the README
 python -m veritas.cli integrity
-python -m veritas.cli export --id 1 --out proof.zip
+python -m veritas.cli export --id 2 --out proof.zip
 python -m veritas.cli verify-bundle proof.zip
 ```
 
@@ -161,11 +174,13 @@ python -m veritas.cli verify-bundle proof.zip
 
 ### A good workflow
 
-1. Decide the strategy and parameters **before** looking at results.
-2. Register the experiment, then publish the chain head.
+1. Decide the strategy and parameters **before** looking at results and lock them with **Lock plan first**.
+2. Run and register against that plan, then anchor it on-chain or publish the chain head.
 3. Later, send people the proof zip. They run `verify-bundle` and see for themselves.
 
 ## 6. Try to break it (good for demos)
+
+The quickest way is `python scripts/tamper_demo.py`, which does all of this automatically. By hand:
 
 1. Register an experiment, then add one row to `data/datasets/<hash>.csv` and click Verify: dataset and report checks fail.
 2. Edit a number in `data/registry.json`: the UI shows "Tampering detected".
@@ -198,6 +213,8 @@ Changing any `.py` file in `veritas/` changes `code_hash`, so older experiments 
 
 - Educational prototype, not investment advice. The sample data is synthetic.
 - One asset, one long/cash strategy.
+- Anchoring is tested on an in-memory chain only. Try it on a local Hardhat node first, then a testnet.
+- A plan proves what you decided before running, not that you made only one plan.
 - Small floating-point differences across Python, numpy or pandas versions can change a report hash. Pin versions for strict reproducibility.
 - The signing key is local. Real anti-fraud strength comes from anchoring the chain head publicly.
 - The registry is a JSON file: fine for a single user, not for concurrent multi-server use.

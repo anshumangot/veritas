@@ -11,7 +11,9 @@ from pydantic import BaseModel, Field
 from .config import MAX_UPLOAD_BYTES, data_dir
 from .registry import LocalRegistry
 from .sample import write_sample_prices
-from .service import create_experiment, export_bundle, run_experiment, verify_experiment
+from . import chain as chainmod
+from .service import (anchor_experiment, create_experiment, export_bundle, preregister, run_experiment,
+                      verify_experiment)
 
 STATIC = Path(__file__).parent / "static"
 app = FastAPI(title="Veritas Research Registry", version="0.2.0")
@@ -48,12 +50,12 @@ async def _resolve_dataset(file: Optional[UploadFile], tmpdir: str) -> Path:
     return sample
 
 
-async def _run(file, fast, slow, cost_bps, risk_free_rate, register: bool):
+async def _run(file, fast, slow, cost_bps, risk_free_rate, register: bool, prereg_id=None):
     with tempfile.TemporaryDirectory() as tmp:
         path = await _resolve_dataset(file, tmp)
         try:
             if register:
-                record, report = create_experiment(path, fast, slow, cost_bps, risk_free_rate)
+                record, report = create_experiment(path, fast, slow, cost_bps, risk_free_rate, prereg_id=prereg_id)
                 return {"record": record, "report": report, "hashes": {
                     k: record[k] for k in ("code_hash", "dataset_hash", "config_hash", "report_hash")}}
             return run_experiment(path, fast, slow, cost_bps, risk_free_rate)
@@ -79,8 +81,38 @@ async def api_run(file: Optional[UploadFile] = File(None), fast: int = Form(20),
 
 @app.post("/api/register")
 async def api_register(file: Optional[UploadFile] = File(None), fast: int = Form(20), slow: int = Form(50),
-                       cost_bps: float = Form(5.0), risk_free_rate: float = Form(0.0)):
-    return await _run(file, fast, slow, cost_bps, risk_free_rate, register=True)
+                       cost_bps: float = Form(5.0), risk_free_rate: float = Form(0.0),
+                       prereg_id: Optional[int] = Form(None)):
+    return await _run(file, fast, slow, cost_bps, risk_free_rate, register=True, prereg_id=prereg_id)
+
+
+@app.post("/api/preregister")
+async def api_preregister(file: Optional[UploadFile] = File(None), fast: int = Form(20), slow: int = Form(50),
+                          cost_bps: float = Form(5.0), risk_free_rate: float = Form(0.0),
+                          hypothesis: str = Form("")):
+    with tempfile.TemporaryDirectory() as tmp:
+        path = await _resolve_dataset(file, tmp)
+        try:
+            return preregister(path, fast, slow, cost_bps, risk_free_rate, hypothesis)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+
+
+@app.get("/api/chain/status")
+def chain_status():
+    return {"configured": chainmod.from_env() is not None}
+
+
+@app.post("/api/experiments/{experiment_id}/anchor")
+def anchor(experiment_id: int):
+    try:
+        return anchor_experiment(experiment_id)
+    except KeyError:
+        raise HTTPException(404, "Experiment not found")
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except Exception as exc:
+        raise HTTPException(502, f"Chain error: {str(exc)[:200]}")
 
 
 @app.get("/api/integrity")
@@ -100,7 +132,8 @@ def bundle(experiment_id: int):
 
 @app.get("/experiments")
 def list_experiments():
-    return LocalRegistry().list()
+    anchors = chainmod.load_anchors()
+    return [{**r, "anchor": anchors.get(r["id"])} for r in LocalRegistry().list()]
 
 
 @app.post("/experiments")

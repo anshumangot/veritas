@@ -28,11 +28,14 @@
       <label>Cost (bps)<input type="number" id="cost" value="5" min="0" step="0.5"></label>
       <label>Risk-free (annual)<input type="number" id="rf" value="0" min="0" step="0.005"></label>
     </div>
+    <label class="wide">Hypothesis (optional)<textarea id="hyp" rows="2" maxlength="1000" placeholder="What do you expect, and why?"></textarea></label>
+    <div class="plan" id="plan" hidden></div>
     <div class="actions">
+      <button class="btn" id="planBtn">Lock plan first</button>
       <button class="btn primary" id="runBtn">Run backtest</button>
       <button class="btn" id="regBtn" disabled>Register fingerprints</button>
     </div>
-    <p class="note">Learning project. Not investment advice. Sample data is made up.</p>
+    <p class="note">Learning project. Not investment advice. Sample data is made up. Locking a plan records your parameters and data before any result exists.</p>
   </section>
 
   <section class="card results" id="results">
@@ -50,7 +53,7 @@
     <div class="rowhead"><h2>3 · Registry</h2><button class="link" id="refresh">Refresh</button></div>
     <div class="chain" id="chain">Checking chain…</div>
     <div class="tablewrap"><table>
-      <thead><tr><th>ID</th><th>Name</th><th>Registered (UTC)</th><th>Sharpe</th><th>Report hash</th><th></th></tr></thead>
+      <thead><tr><th>ID</th><th>Name</th><th>Registered (UTC)</th><th>Sharpe</th><th>Fingerprint</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
     <p class="empty" id="noRows">No experiments registered yet.</p>

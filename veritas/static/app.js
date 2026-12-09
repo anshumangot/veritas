@@ -1,6 +1,6 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-let file = null, lastRun = null;
+let file = null, lastRun = null, planId = null, chainOn = false;
 
 const pct = (x) => (x * 100).toFixed(2) + "%";
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -30,6 +30,12 @@ function formData() {
   return fd;
 }
 
+function setPlan(id) {
+  planId = id;
+  $("plan").hidden = id === null;
+  if (id !== null) $("plan").textContent = `Plan #${id} locked. Register will be checked against it.`;
+}
+
 function busy(btn, on) { btn.classList.toggle("busy", on); btn.disabled = on; }
 
 function setFile(f) {
@@ -38,6 +44,7 @@ function setFile(f) {
   $("dropHint").innerHTML = f ? (f.size / 1024).toFixed(1) + " KB · click to replace" : "Drop a CSV with <code>date</code>,<code>close</code> columns, or click to browse";
   $("clearFile").hidden = !f;
   $("regBtn").disabled = true;
+  setPlan(null);
 }
 
 function render(run) {
@@ -93,11 +100,23 @@ async function run(register) {
   const btn = register ? $("regBtn") : $("runBtn");
   busy(btn, true);
   try {
-    const data = await api(register ? "/api/register" : "/api/run", { method: "POST", body: formData() });
+    const fd = formData();
+    if (register && planId !== null) fd.append("prereg_id", planId);
+    const data = await api(register ? "/api/register" : "/api/run", { method: "POST", body: fd });
     lastRun = data; render(data);
     if (register) { toast("Registered as experiment #" + data.record.id); loadRegistry(); }
   } catch (e) { toast(e.message, true); }
   finally { busy(btn, false); $("regBtn").disabled = register || !lastRun; }
+}
+
+async function lockPlan() {
+  busy($("planBtn"), true);
+  try {
+    const fd = formData(); fd.append("hypothesis", $("hyp").value);
+    const plan = await api("/api/preregister", { method: "POST", body: fd });
+    setPlan(plan.id); toast("Plan #" + plan.id + " locked"); loadRegistry();
+  } catch (e) { toast(e.message, true); }
+  busy($("planBtn"), false);
 }
 
 async function loadChain() {
@@ -114,26 +133,35 @@ async function loadChain() {
 async function loadRegistry() {
   loadChain();
   try {
+    chainOn = (await api("/api/chain/status")).configured;
     const rows = await api("/experiments");
     $("noRows").hidden = rows.length > 0;
-    $("rows").innerHTML = rows.map((r) => `<tr data-id="${r.id}"><td>#${r.id}</td><td>${esc(r.name)}</td>
+    $("rows").innerHTML = rows.map((r) => `<tr data-id="${r.id}"><td>#${r.id}</td><td>${esc(r.name)}${r.kind === "preregistration" ? '<span class="tag">plan</span>' : ""}${r.prereg_id ? `<span class="tag">plan #${r.prereg_id}</span>` : ""}${r.anchor ? `<span class="tag" title="tx ${esc(r.anchor.tx_hash)}">on-chain</span>` : ""}</td>
       <td>${esc((r.registered_at || "").slice(0, 19).replace("T", " "))}</td>
-      <td>${r.metrics ? r.metrics.sharpe_ratio.toFixed(2) : "–"}</td><td class="hash">${esc(r.report_hash.slice(0, 16))}…</td>
-      <td>${r.dataset_file ? `<button class="btn verify" data-id="${r.id}">Verify</button> <a class="btn" href="/api/experiments/${r.id}/bundle">Proof</a>` : '<span class="hash">hash-only</span>'} <span class="res"></span></td></tr>`).join("");
+      <td>${r.metrics ? r.metrics.sharpe_ratio.toFixed(2) : "–"}</td><td class="hash">${esc((r.report_hash || r.config_hash).slice(0, 16))}…</td>
+      <td>${r.dataset_file ? `<button class="btn verify" data-id="${r.id}">Verify</button> ${r.kind === "preregistration" ? "" : `<a class="btn" href="/api/experiments/${r.id}/bundle">Proof</a>`}${chainOn && r.kind !== "preregistration" && !r.anchor ? ` <button class="btn anchor" data-id="${r.id}">Anchor</button>` : ""}` : '<span class="hash">hash-only</span>'} <span class="res"></span></td></tr>`).join("");
   } catch (e) { toast(e.message, true); }
 }
 
 document.addEventListener("click", async (e) => {
   const c = e.target.closest(".copy");
   if (c) { try { await navigator.clipboard.writeText(c.dataset.h); toast("Hash copied"); } catch { toast("Copy failed", true); } }
+  const a = e.target.closest(".anchor");
+  if (a) {
+    busy(a, true);
+    try { await api(`/api/experiments/${a.dataset.id}/anchor`, { method: "POST" }); toast("Anchored on-chain"); loadRegistry(); }
+    catch (err) { toast(err.message, true); busy(a, false); }
+  }
   const v = e.target.closest(".verify");
   if (v) {
     busy(v, true);
     try {
       const out = await api(`/api/experiments/${v.dataset.id}/recompute`, { method: "POST" });
       v.closest("tr").querySelector(".res").innerHTML = out.verified
-        ? '<span class="pill ok">✓ 4 hashes + signed chain</span>'
+        ? `<span class="pill ok">✓ ${out.kind === "preregistration" ? "plan intact" : "hashes + chain"}${out.onchain && out.onchain.checked ? " + on-chain" : ""}${out.prereg ? " + matches plan" : ""}</span>`
         : Object.entries(out.checks).map(([k, ok]) => `<span class="pill ${ok ? "ok" : "fail"}">${ok ? "✓" : "✗"} ${k.replace("_hash", "")}</span>`).join("") + (out.chain_ok ? "" : '<span class="pill fail">✗ chain</span>');
+      if (out.prereg && !out.prereg.matches) v.closest("tr").querySelector(".res").innerHTML += '<span class="pill fail">✗ plan</span>';
+      if (out.onchain && out.onchain.checked && !out.onchain.match) v.closest("tr").querySelector(".res").innerHTML += '<span class="pill fail">✗ on-chain</span>';
     } catch (err) { toast(err.message, true); }
     busy(v, false);
   }
@@ -146,7 +174,8 @@ $("file").addEventListener("change", (e) => e.target.files[0] && setFile(e.targe
 drop.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); });
 $("clearFile").addEventListener("click", () => { $("file").value = ""; setFile(null); });
 $("runBtn").addEventListener("click", () => run(false));
+$("planBtn").addEventListener("click", lockPlan);
 $("regBtn").addEventListener("click", () => run(true));
 $("refresh").addEventListener("click", loadRegistry);
-["fast", "slow", "cost", "rf"].forEach((id) => $(id).addEventListener("input", () => ($("regBtn").disabled = true)));
+["fast", "slow", "cost", "rf"].forEach((id) => $(id).addEventListener("input", () => { $("regBtn").disabled = true; setPlan(null); }));
 loadRegistry();
