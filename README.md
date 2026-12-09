@@ -31,7 +31,7 @@ This is a learning project. It is not investment advice, and the sample data is 
 Python 3.10+.
 
 ```bash
-git clone <your-repo-url> veritas
+git clone https://github.com/anshumangot/veritas.git veritas
 cd veritas
 python -m venv .venv
 source .venv/bin/activate      # on Windows: .venv\Scripts\activate
@@ -122,7 +122,7 @@ docs/        guide and screenshot
 
 I created an empty repository on GitHub (no README or license, since the project already has them) and pushed with:
 
-    git remote add origin https://github.com/<your-username>/veritas.git
+    git remote add origin https://github.com/anshumangot/veritas.git
     git branch -M main
     git push -u origin main
 
