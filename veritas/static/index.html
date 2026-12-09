@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Veritas · Verifiable Quant Research</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔏</text></svg>">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">V</span><div><h1>Veritas</h1><p>Backtest it. Fingerprint it. Prove it.</p></div></div>
+  <nav><a href="/docs" target="_blank" rel="noopener">API docs</a><a href="https://github.com/" id="gh" target="_blank" rel="noopener" hidden>GitHub</a></nav>
+</header>
+
+<main>
+  <section class="card form">
+    <h2>1 · Experiment</h2>
+    <label class="drop" id="drop" for="file">
+      <input type="file" id="file" accept=".csv,text/csv" hidden>
+      <strong id="dropTitle">Using built-in synthetic sample</strong>
+      <span id="dropHint">Drop a CSV with <code>date</code>,<code>close</code> columns, or click to browse</span>
+    </label>
+    <button class="link" id="clearFile" hidden>Use sample data instead</button>
+    <div class="grid2">
+      <label>Fast MA<input type="number" id="fast" value="20" min="2" step="1"></label>
+      <label>Slow MA<input type="number" id="slow" value="50" min="3" step="1"></label>
+      <label>Cost (bps)<input type="number" id="cost" value="5" min="0" step="0.5"></label>
+      <label>Risk-free (annual)<input type="number" id="rf" value="0" min="0" step="0.005"></label>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="runBtn">Run backtest</button>
+      <button class="btn" id="regBtn" disabled>Register fingerprints</button>
+    </div>
+    <p class="note">Educational prototype · not investment advice · past performance does not predict future results.</p>
+  </section>
+
+  <section class="card results" id="results">
+    <h2>2 · Results</h2>
+    <div class="empty" id="empty">Run a backtest to see metrics, the equity curve and the SHA-256 fingerprints.</div>
+    <div id="out" hidden>
+      <div class="metrics" id="metrics"></div>
+      <div class="chartwrap"><div class="legend"><i class="a"></i>Strategy <i class="b"></i>Buy &amp; hold <span id="range"></span></div><div id="chart"></div></div>
+      <h3>Fingerprints</h3>
+      <dl class="hashes" id="hashes"></dl>
+    </div>
+  </section>
+
+  <section class="card registry">
+    <div class="rowhead"><h2>3 · Registry</h2><button class="link" id="refresh">Refresh</button></div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>ID</th><th>Name</th><th>Registered (UTC)</th><th>Sharpe</th><th>Report hash</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <p class="empty" id="noRows">No experiments registered yet.</p>
+    <p class="note">Verify re-runs the stored experiment from the archived dataset and recomputes all four hashes. A code-hash mismatch means the source changed after registration.</p>
+  </section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
