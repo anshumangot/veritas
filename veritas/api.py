@@ -35,7 +35,7 @@ class VerifyIn(BaseModel):
 
 
 async def _resolve_dataset(file: Optional[UploadFile], tmpdir: str) -> Path:
-    """Uploaded CSV if given, otherwise the built-in synthetic sample."""
+    """Use the uploaded CSV, or the sample data if none was sent."""
     if file is not None and file.filename:
         content = await file.read(MAX_UPLOAD_BYTES + 1)
         if len(content) > MAX_UPLOAD_BYTES:
@@ -75,7 +75,7 @@ def health():
 @app.post("/api/run")
 async def api_run(file: Optional[UploadFile] = File(None), fast: int = Form(20), slow: int = Form(50),
                   cost_bps: float = Form(5.0), risk_free_rate: float = Form(0.0)):
-    """Backtest only; nothing is stored."""
+    """Run only, nothing saved."""
     return await _run(file, fast, slow, cost_bps, risk_free_rate, register=False)
 
 

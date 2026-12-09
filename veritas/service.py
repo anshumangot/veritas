@@ -1,4 +1,4 @@
-"""Application service shared by CLI and API."""
+"""Glue code used by both the CLI and the API."""
 from __future__ import annotations
 import json
 import platform
@@ -44,7 +44,7 @@ def code_hash() -> str:
 
 def run_experiment(data_path: str | Path, fast: int, slow: int, cost_bps: float = 5.0,
                    risk_free_rate: float = 0.0) -> dict:
-    """Run a backtest and compute all four fingerprints without registering anything."""
+    """Run a backtest and compute the hashes. Saves nothing."""
     prices = load_prices(str(data_path))
     config = build_config(fast, slow, cost_bps, risk_free_rate)
     report = backtest_ma(prices, fast, slow, cost_bps, risk_free_rate)
@@ -62,7 +62,7 @@ def run_experiment(data_path: str | Path, fast: int, slow: int, cost_bps: float 
 
 def create_experiment(data_path: str | Path, fast: int, slow: int, cost_bps: float = 5.0,
                       risk_free_rate: float = 0.0, registry_path: str | Path | None = None):
-    """Run, archive dataset + report (content-addressed), and register the fingerprints."""
+    """Run, keep a copy of the data and report, and register the hashes."""
     run = run_experiment(data_path, fast, slow, cost_bps, risk_free_rate)
     h, report = run["hashes"], run["report"]
     root = data_dir()
@@ -87,7 +87,7 @@ def create_experiment(data_path: str | Path, fast: int, slow: int, cost_bps: flo
 
 def verify_experiment(experiment_id: int, data_path: str | Path | None = None,
                       registry_path: str | Path | None = None) -> dict:
-    """Independently RECOMPUTE every fingerprint and compare with the registered ones."""
+    """Recompute all four hashes from scratch and compare with what was registered."""
     reg = LocalRegistry(registry_path)
     record = reg.get(experiment_id)
     if record is None:
@@ -109,7 +109,7 @@ def verify_experiment(experiment_id: int, data_path: str | Path | None = None,
 
 
 def export_bundle(experiment_id: int, out_path: str | Path, registry_path: str | Path | None = None) -> Path:
-    """Zip record + dataset + report so a third party can verify offline, without our registry."""
+    """Zip up the record, data and report so someone else can check it without my registry."""
     record = LocalRegistry(registry_path).get(experiment_id)
     if record is None:
         raise KeyError(experiment_id)
@@ -124,7 +124,7 @@ def export_bundle(experiment_id: int, out_path: str | Path, registry_path: str |
 
 
 def verify_bundle(bundle_path: str | Path) -> dict:
-    """Verify a proof bundle independently of the registry that produced it."""
+    """Check a proof zip on its own."""
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(bundle_path) as z:
         z.extractall(tmp)
         record = json.loads((Path(tmp) / "record.json").read_text())

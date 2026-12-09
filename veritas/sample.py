@@ -1,4 +1,4 @@
-"""Synthetic price series used to test the pipeline (NOT market data)."""
+"""Fake random prices, just for trying the pipeline. Not market data."""
 from __future__ import annotations
 from pathlib import Path
 import numpy as np

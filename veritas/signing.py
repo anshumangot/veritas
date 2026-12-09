@@ -1,4 +1,4 @@
-"""Ed25519 signing of registry records. The private key never leaves data/signing_key.hex."""
+"""Signs registry records. The private key lives in data/signing_key.hex."""
 from __future__ import annotations
 import os
 

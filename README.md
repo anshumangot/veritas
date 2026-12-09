@@ -1,165 +1,102 @@
 # Veritas
 
-**Backtest it. Fingerprint it. Prove it.**
+A small tool I built to check that a trading backtest wasn't quietly changed after the fact.
 
-Veritas runs a transparent moving-average crossover backtest and produces four SHA-256 fingerprints
-(code, dataset, config, report). Anyone can later **recompute** them to prove an experiment is exactly
-what was registered. A Solidity contract is included for anchoring the same fingerprints on an EVM chain.
+![screenshot](docs/screenshot.png)
 
-![Veritas UI](docs/screenshot.png)
+## Why I made this
 
-> **Educational prototype, not investment advice.** Historical backtests do not predict future results.
-> Hash matching proves *artifact identity*, not that the data is truthful or the strategy is sound.
+[Write 2-3 sentences in your own words: what got you interested in this? A course, a project you saw, a problem you ran into with backtests?]
 
-Full walkthrough of the project, the code and usage: **[docs/GUIDE.md](docs/GUIDE.md)**.
+Backtests are easy to fudge, even by accident. Tweak a window, drop a few rows, rerun until it looks good. I wanted a way to
+lock a result in so anyone can rerun it later and see if it still matches.
 
-## Features
-- Web UI: upload a CSV (or use built-in synthetic data), set parameters, see metrics, equity curve vs. buy & hold, and fingerprints
-- Metrics: total/annualized return, volatility, Sharpe, max drawdown, 1-day historical VaR (95%), trades
-- No look-ahead: signals formed at close *t* trade on *t → t+1*; transaction costs on every position change
-- Registry with **real verification**: re-runs the stored experiment from the archived dataset and compares all four hashes
-- **Tamper-evident**: hash-chained, Ed25519-signed records plus downloadable offline proof bundles
-- REST API (OpenAPI docs at `/docs`) and a CLI
-- Hardhat project with the `ExperimentRegistry` smart contract and tests
+## What it does
 
-## Quick start
+- takes a CSV of prices (`date`, `close`) and runs a moving-average crossover backtest (long or cash)
+- reports return, volatility, Sharpe, max drawdown, 1-day VaR, and plots it against buy-and-hold
+- hashes the code, the data, the settings and the report with SHA-256
+- saves those hashes in a registry where each entry is linked to the one before it and signed
+- can recompute everything later and tell you if anything changed
+- exports a zip "proof" that someone else can check on their own machine
 
-Requires Python 3.10+.
+There's a web page, a REST API and a command line. The Solidity contract in `blockchain/` is a separate experiment and isn't hooked up to the Python side yet.
+
+This is a learning project. It is not investment advice, and the sample data is made up.
+
+## Running it
+
+Python 3.10+.
 
 ```bash
-git clone <your-repo-url> veritas && cd veritas
+git clone <your-repo-url> veritas
+cd veritas
 python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+source .venv/bin/activate      # on Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-
+python -m pytest -q
 uvicorn veritas.api:app --reload
 ```
 
-Open <http://127.0.0.1:8000>. Click **Run backtest**, then **Register fingerprints**, then **Verify** in the registry table.
+Open http://127.0.0.1:8000, run a backtest, register it, then hit Verify.
 
-### CLI
+Command line version:
 
 ```bash
-python scripts/generate_sample_data.py                              # writes data/sample_prices.csv
-python -m veritas.cli backtest --data data/sample_prices.csv --fast 20 --slow 50
+python scripts/generate_sample_data.py
 python -m veritas.cli register --data data/sample_prices.csv --fast 20 --slow 50
-python -m veritas.cli list
-python -m veritas.cli verify --id 1                                 # exit code 0 = verified, 1 = mismatch
-python -m veritas.cli integrity                                     # check the signed chain, print head to anchor
-python -m veritas.cli export --id 1 --out proof.zip                 # shareable proof bundle
-python -m veritas.cli verify-bundle proof.zip                       # third-party offline check
+python -m veritas.cli verify --id 1
+python -m veritas.cli integrity
+python -m veritas.cli export --id 1 --out proof.zip
+python -m veritas.cli verify-bundle proof.zip
 ```
 
-### Tests
+Your CSV needs a `date` column and a `close` column (`adj close` and `price` also work). Max 5 MB.
 
-```bash
-python -m pytest -q
+## How the checking works
+
+Each experiment gets four hashes: code, dataset, config, report. Verify reruns the experiment from the saved dataset and compares all four.
+
+On top of that, every registry entry stores the hash of the previous entry and an Ed25519 signature. If someone edits or deletes
+an old entry, the chain breaks and the page says so.
+
+It can't be perfect. If someone has both the signing key (`data/signing_key.hex`) and the registry file, they can rebuild the
+whole chain. The way around that is to post the latest chain head somewhere you can't edit later, like a public post or a git commit.
+Also, matching hashes only show that nothing changed. They don't show the data was honest.
+
+More detail on the code is in [docs/GUIDE.md](docs/GUIDE.md).
+
+## Layout
+
+```
+veritas/     backtest, hashing, registry, signing, API, CLI, web page
+tests/       pytest tests
+blockchain/  Hardhat project and the contract
+scripts/     sample data generator
+docs/        guide and screenshot
 ```
 
-## Publish to GitHub
+## Known limits
+
+- one asset, one strategy
+- floating point results can differ slightly between library versions, which changes the report hash, so pin versions if you need exact matches
+- the registry is a JSON file, so it's fine for one person and not for many users at once
+- web3 hookup is still to do
+
+## Putting it on GitHub
+
+Make an empty repo on github.com (don't add a README or license there), then:
 
 ```bash
-git remote add origin https://github.com/<your-username>/veritas.git
+git remote add origin https://github.com/<you>/veritas.git
 git push -u origin main
 ```
 
-Create the empty repo on github.com first (leave "Add README / .gitignore / license" unchecked). GitHub Actions then runs the
-Python and contract tests automatically. Everything you register is stored in `data/`, including your signing key
-(`data/signing_key.hex`); it is gitignored, so never commit or share it.
+Don't commit `data/` or your signing key. Both are already in `.gitignore`.
 
-## Deploy a demo
-
-GitHub Pages cannot run Python, so host the app on a service such as Render or Railway with this start command:
-
-```bash
-uvicorn veritas.api:app --host 0.0.0.0 --port $PORT
-```
-
-Free tiers may reset the disk, so a demo registry should be treated as temporary. Set `VERITAS_DATA_DIR` to point at a persistent volume if you need to keep records.
-
-## Input data
-
-CSV with a `date` column and a `close` column (`adj close` / `price` also accepted; names are case-insensitive):
-
-```csv
-date,close
-2024-01-01,100
-2024-01-02,101.2
-```
-
-Max upload size is 5 MB. Use properly licensed, point-in-time-clean data for serious research and watch out for look-ahead and survivorship bias.
-
-## How verification works
-
-| Hash | What is hashed |
-|------|----------------|
-| `code_hash` | Normalised bytes of every `.py` file in `veritas/` |
-| `dataset_hash` | Exact bytes of the CSV |
-| `config_hash` | Canonical JSON of strategy parameters |
-| `report_hash` | Exact bytes of the JSON report (floats rounded to 10 d.p. for cross-platform stability) |
-
-`verify` re-runs the experiment from the archived dataset and recomputes all four. Edit the source after
-registering and `code_hash` will (correctly) stop matching; tamper with the data and `dataset_hash` and
-`report_hash` fail. Different CPU/library versions can in rare cases change the last floating-point bits;
-pin dependency versions for strict reproducibility.
-
-## How close to "100% verified" can it get?
-
-Never literally 100%: no tool can prove data was *honest*. Veritas makes tampering **detectable** at four levels:
-
-1. **Reproducibility:** `verify` recomputes code, dataset, config and report hashes from scratch.
-2. **Tamper-evident registry:** every record stores the hash of the previous one (a hash chain), so editing, deleting or reordering any record is detected (`veritas integrity`, also shown in the UI).
-3. **Signatures:** each record is signed with Ed25519, so a rewritten record cannot be passed off as original without the private key (`data/signing_key.hex`, never commit it).
-4. **Proof bundles:** `veritas export --id 1` creates a zip (record, dataset, report) that a third party checks offline with `veritas verify-bundle proof.zip`, without access to your registry.
-
-**Remaining gap and the fix:** whoever holds the signing key *and* the registry file could rebuild the whole chain. Close it by
-publishing the chain head (`veritas integrity` prints it) somewhere you cannot edit later: a public post, a git commit,
-a timestamping service, or the included smart contract. After that, any rewrite of history is provable.
-
-## API
-
-| Method | Path | Purpose |
-|--------|------|---------|
-| `POST` | `/api/run` | Backtest only (multipart: optional `file`, `fast`, `slow`, `cost_bps`, `risk_free_rate`) |
-| `POST` | `/api/register` | Backtest, archive, and register |
-| `GET` | `/experiments` | List registered experiments |
-| `GET` | `/experiments/{id}` | Fetch one record |
-| `POST` | `/experiments` | Register externally computed hashes |
-| `POST` | `/experiments/{id}/verify` | Compare supplied hashes with registered ones |
-| `POST` | `/api/experiments/{id}/recompute` | Recompute everything and compare |
-| `GET` | `/api/integrity` | Check the signed hash chain, returns the head to publish |
-| `GET` | `/api/experiments/{id}/bundle` | Download a proof bundle (.zip) |
-| `GET` | `/health` | Health check |
-
-## Smart contract
-
-`blockchain/contracts/ExperimentRegistry.sol` stores the four hashes, researcher address, timestamp and version.
-
-```bash
-cd blockchain
-npm install
-cp .env.example .env
-npx hardhat test
-npx hardhat node                                  # terminal 1
-npx hardhat run scripts/deploy.js --network localhost   # terminal 2
-```
-
-Never commit `.env` or private keys. The Python app currently uses the local JSON registry
-(`data/registry.json`); wiring it to the deployed contract (e.g. via web3.py) is a planned next step.
-
-## Project layout
-
-```
-veritas/          Python package: quant engine, hashing, registry, service, API, CLI, static UI
-tests/            pytest suite (engine, service, API)
-blockchain/       Hardhat project + Solidity contract
-scripts/          sample data generator
-```
-
-## Limitations and roadmap
-- Single-asset long/cash strategy; synthetic sample data only tests the pipeline
-- Sharpe uses daily observations and a configurable annual risk-free rate; VaR is historical 1-day 95%
-- Roadmap: web3 bridge, walk-forward validation, multi-asset support, Merkle batching, containerised reproducibility
+To host a demo you need somewhere that runs Python (Render, Railway and similar). GitHub Pages won't work.
+Start command: `uvicorn veritas.api:app --host 0.0.0.0 --port $PORT`
 
 ## License
+
 MIT
