@@ -54,6 +54,27 @@ python -m veritas.cli verify-bundle proof.zip                       # third-part
 python -m pytest -q
 ```
 
+## Publish to GitHub
+
+```bash
+git remote add origin https://github.com/<your-username>/veritas.git
+git push -u origin main
+```
+
+Create the empty repo on github.com first (leave "Add README / .gitignore / license" unchecked). GitHub Actions then runs the
+Python and contract tests automatically. Everything you register is stored in `data/`, including your signing key
+(`data/signing_key.hex`); it is gitignored, so never commit or share it.
+
+## Deploy a demo
+
+GitHub Pages cannot run Python, so host the app on a service such as Render or Railway with this start command:
+
+```bash
+uvicorn veritas.api:app --host 0.0.0.0 --port $PORT
+```
+
+Free tiers may reset the disk, so a demo registry should be treated as temporary. Set `VERITAS_DATA_DIR` to point at a persistent volume if you need to keep records.
+
 ## Input data
 
 CSV with a `date` column and a `close` column (`adj close` / `price` also accepted; names are case-insensitive):
