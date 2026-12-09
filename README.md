@@ -6,10 +6,7 @@ A small tool I built to check that a trading backtest wasn't quietly changed aft
 
 ## Why I made this
 
-I got interested in how easy it is to make a backtest look better than it is I wanted to see whether a result could be locked in at the moment it was produced, so that anyone could rerun it later and check that nothing had changed.
-
-Backtests are easy to fudge, even by accident. Tweak a window, drop a few rows, rerun until it looks good. I wanted a way to
-lock a result in so anyone can rerun it later and see if it still matches.
+I got interested in how easy it is to make a backtest look better than it is. Tweak a window, drop a few rows, rerun until it looks good, and nobody reading the final number can tell. I wanted to see whether a result could be locked in at the moment it was produced, so that anyone could rerun it later and check that nothing had changed.
 
 ## What it does
 
@@ -31,7 +28,7 @@ This is a learning project. It is not investment advice, and the sample data is 
 Python 3.10+.
 
 ```bash
-git clone https://github.com/anshumangot/veritas.git veritas
+git clone https://github.com/anshumangot/veritas.git
 cd veritas
 python -m venv .venv
 source .venv/bin/activate      # on Windows: .venv\Scripts\activate
@@ -117,20 +114,13 @@ docs/        guide and screenshot
 - anchoring has only been tested against an in-memory test chain, not Sepolia or mainnet
 - a plan proves what you decided before running, but it can't stop you from making many plans and only showing the good one; the chain at least shows how many there were
 
+## Hosting a demo
 
-## Publishing to GitHub
-
-I created an empty repository on GitHub (no README or license, since the project already has them) and pushed with:
-
-    git remote add origin https://github.com/anshumangot/veritas.git
-    git branch -M main
-    git push -u origin main
-
-The `data/` folder holds the signing key, so it is listed in `.gitignore` and never uploaded.
-
-GitHub Pages cannot run this app because it needs Python. To host a live demo, use a service that runs Python, such as Render or Railway, with this start command:
+GitHub Pages can't run this app because it needs Python. To host a live demo, use a service that runs Python, such as Render or Railway, with this start command:
 
     uvicorn veritas.api:app --host 0.0.0.0 --port $PORT
+
+Don't upload the `data/` folder. It holds the signing key and is listed in `.gitignore`.
 
 ## License
 
