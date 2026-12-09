@@ -1,13 +1,20 @@
 """Application service shared by CLI and API."""
 from __future__ import annotations
 import json
+import platform
 import shutil
+import tempfile
+import zipfile
 from pathlib import Path
+
+import numpy
+import pandas
 
 from .config import PROJECT_ROOT, data_dir
 from .integrity import canonical_json_hash, sha256_bytes, sha256_file, source_tree_hash
 from .quant import backtest_ma, load_prices
-from .registry import FIELDS, LocalRegistry
+from .registry import FIELDS, LocalRegistry, compute_record_hash
+from .signing import verify_signature
 
 
 def build_config(fast: int, slow: int, cost_bps: float, risk_free_rate: float) -> dict:
@@ -24,6 +31,11 @@ def build_config(fast: int, slow: int, cost_bps: float, risk_free_rate: float) -
 
 def report_bytes(report: dict) -> bytes:
     return json.dumps(report, indent=2, sort_keys=True).encode("utf-8")
+
+
+def environment() -> dict:
+    return {"python": platform.python_version(), "numpy": numpy.__version__,
+            "pandas": pandas.__version__, "platform": platform.system()}
 
 
 def code_hash() -> str:
@@ -65,6 +77,7 @@ def create_experiment(data_path: str | Path, fast: int, slow: int, cost_bps: flo
         "name": f"MA_CROSSOVER_{fast}_{slow}",
         **h,
         "config": run["config"],
+        "environment": environment(),
         "metrics": {k: v for k, v in report.items() if k != "equity_curve"},
         "dataset_file": str(dataset_file),
         "report_file": str(report_file),
@@ -87,4 +100,40 @@ def verify_experiment(experiment_id: int, data_path: str | Path | None = None,
                          cfg["transaction_cost_bps"], cfg["annual_risk_free_rate"])
     result = reg.verify(experiment_id, run["hashes"])
     result["recomputed"] = run["hashes"]
+    chain = reg.check_chain()
+    result["chain_ok"] = chain["ok"]
+    result["chain"] = chain
+    result["environment_match"] = record.get("environment") in (None, environment())
+    result["verified"] = result["verified"] and chain["ok"]
     return result
+
+
+def export_bundle(experiment_id: int, out_path: str | Path, registry_path: str | Path | None = None) -> Path:
+    """Zip record + dataset + report so a third party can verify offline, without our registry."""
+    record = LocalRegistry(registry_path).get(experiment_id)
+    if record is None:
+        raise KeyError(experiment_id)
+    out = Path(out_path)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("record.json", json.dumps(record, indent=2, sort_keys=True))
+        z.write(record["dataset_file"], "dataset.csv")
+        z.write(record["report_file"], "report.json")
+        z.writestr("VERIFY.md", "Run: python -m veritas.cli verify-bundle <this file>.zip\n"
+                   "Needs the Veritas source (same version) installed. Checks dataset, config, report and the signature.\n")
+    return out
+
+
+def verify_bundle(bundle_path: str | Path) -> dict:
+    """Verify a proof bundle independently of the registry that produced it."""
+    with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(bundle_path) as z:
+        z.extractall(tmp)
+        record = json.loads((Path(tmp) / "record.json").read_text())
+        cfg = record["config"]
+        run = run_experiment(Path(tmp) / "dataset.csv", cfg["fast_window"], cfg["slow_window"],
+                             cfg["transaction_cost_bps"], cfg["annual_risk_free_rate"])
+    checks = {f: run["hashes"][f] == record[f] for f in FIELDS}
+    checks["record_hash"] = compute_record_hash(record) == record.get("record_hash")
+    checks["signature"] = bool(record.get("signature")) and verify_signature(
+        record.get("public_key", ""), record["signature"], record.get("record_hash", ""))
+    return {"experiment_id": record["id"], "verified": all(checks.values()), "checks": checks,
+            "signer_public_key": record.get("public_key")}

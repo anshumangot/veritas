@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from .config import MAX_UPLOAD_BYTES, data_dir
 from .registry import LocalRegistry
 from .sample import write_sample_prices
-from .service import create_experiment, run_experiment, verify_experiment
+from .service import create_experiment, export_bundle, run_experiment, verify_experiment
 
 STATIC = Path(__file__).parent / "static"
 app = FastAPI(title="Veritas Research Registry", version="0.2.0")
@@ -84,6 +84,22 @@ async def api_register(file: Optional[UploadFile] = File(None), fast: int = Form
                        cost_bps: float = Form(5.0), risk_free_rate: float = Form(0.0)):
     """Backtest, archive dataset + report, and register the fingerprints."""
     return await _run(file, fast, slow, cost_bps, risk_free_rate, register=True)
+
+
+@app.get("/api/integrity")
+def integrity():
+    """Check the signed hash chain; `head` is the value to publish publicly as an anchor."""
+    return LocalRegistry().check_chain()
+
+
+@app.get("/api/experiments/{experiment_id}/bundle")
+def bundle(experiment_id: int):
+    out = Path(tempfile.mkdtemp()) / f"veritas_proof_{experiment_id}.zip"
+    try:
+        export_bundle(experiment_id, out)
+    except KeyError:
+        raise HTTPException(404, "Experiment not found")
+    return FileResponse(out, media_type="application/zip", filename=out.name)
 
 
 @app.get("/experiments")

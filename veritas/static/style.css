@@ -43,3 +43,6 @@ svg{width:100%;height:auto;display:block}.tip{position:absolute;pointer-events:n
 #toast.show{transform:translate(-50%,0);opacity:1}#toast.err{border-color:var(--bad)}
 @media (max-width:900px){main{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.chain{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:13px}
+.chain.ok{border-color:var(--acc2)}.chain.bad{border-color:var(--bad);color:var(--bad)}.chain code{word-break:break-all}
+a.btn{text-decoration:none;display:inline-block;padding:6px 12px;font-size:13px}

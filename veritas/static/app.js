@@ -100,14 +100,26 @@ async function run(register) {
   finally { busy(btn, false); $("regBtn").disabled = register || !lastRun; }
 }
 
+async function loadChain() {
+  const el = $("chain");
+  try {
+    const c = await api("/api/integrity");
+    el.className = "chain " + (c.ok ? "ok" : "bad");
+    el.innerHTML = c.ok
+      ? `<span class="pill ok">✓ Chain intact</span>${c.count} signed record(s) · head <code>${c.head.slice(0, 24)}…</code> <button class="link copy" data-h="${c.head}">Copy head</button>`
+      : `<span class="pill fail">✗ Tampering detected</span>record #${c.broken_at}: ${esc(c.reason)}`;
+  } catch (e) { el.textContent = "Integrity check unavailable"; }
+}
+
 async function loadRegistry() {
+  loadChain();
   try {
     const rows = await api("/experiments");
     $("noRows").hidden = rows.length > 0;
     $("rows").innerHTML = rows.map((r) => `<tr data-id="${r.id}"><td>#${r.id}</td><td>${esc(r.name)}</td>
       <td>${esc((r.registered_at || "").slice(0, 19).replace("T", " "))}</td>
       <td>${r.metrics ? r.metrics.sharpe_ratio.toFixed(2) : "–"}</td><td class="hash">${esc(r.report_hash.slice(0, 16))}…</td>
-      <td>${r.dataset_file ? `<button class="btn verify" data-id="${r.id}">Verify</button>` : '<span class="hash">hash-only</span>'} <span class="res"></span></td></tr>`).join("");
+      <td>${r.dataset_file ? `<button class="btn verify" data-id="${r.id}">Verify</button> <a class="btn" href="/api/experiments/${r.id}/bundle">Proof</a>` : '<span class="hash">hash-only</span>'} <span class="res"></span></td></tr>`).join("");
   } catch (e) { toast(e.message, true); }
 }
 
@@ -120,8 +132,8 @@ document.addEventListener("click", async (e) => {
     try {
       const out = await api(`/api/experiments/${v.dataset.id}/recompute`, { method: "POST" });
       v.closest("tr").querySelector(".res").innerHTML = out.verified
-        ? '<span class="pill ok">✓ all 4 hashes match</span>'
-        : Object.entries(out.checks).map(([k, ok]) => `<span class="pill ${ok ? "ok" : "fail"}">${ok ? "✓" : "✗"} ${k.replace("_hash", "")}</span>`).join("");
+        ? '<span class="pill ok">✓ 4 hashes + signed chain</span>'
+        : Object.entries(out.checks).map(([k, ok]) => `<span class="pill ${ok ? "ok" : "fail"}">${ok ? "✓" : "✗"} ${k.replace("_hash", "")}</span>`).join("") + (out.chain_ok ? "" : '<span class="pill fail">✗ chain</span>');
     } catch (err) { toast(err.message, true); }
     busy(v, false);
   }

@@ -2,7 +2,7 @@ import argparse
 import json
 
 from .registry import LocalRegistry
-from .service import create_experiment, run_experiment, verify_experiment
+from .service import create_experiment, export_bundle, run_experiment, verify_bundle, verify_experiment
 
 
 def main(argv=None):
@@ -20,6 +20,12 @@ def main(argv=None):
     v.add_argument("--id", type=int, required=True)
     v.add_argument("--data", help="original CSV (defaults to the archived copy)")
     sub.add_parser("list", help="list registered experiments")
+    sub.add_parser("integrity", help="check the signed hash chain and print the head to publish/anchor")
+    e = sub.add_parser("export", help="write a proof bundle (.zip) for third-party verification")
+    e.add_argument("--id", type=int, required=True)
+    e.add_argument("--out", default=None)
+    b = sub.add_parser("verify-bundle", help="verify a proof bundle offline")
+    b.add_argument("bundle")
     args = parser.parse_args(argv)
 
     try:
@@ -32,6 +38,16 @@ def main(argv=None):
             print(json.dumps(record, indent=2))
         elif args.command == "verify":
             result = verify_experiment(args.id, args.data)
+            print(json.dumps(result, indent=2))
+            raise SystemExit(0 if result["verified"] else 1)
+        elif args.command == "integrity":
+            res = LocalRegistry().check_chain()
+            print(json.dumps(res, indent=2))
+            raise SystemExit(0 if res["ok"] else 1)
+        elif args.command == "export":
+            print("Wrote", export_bundle(args.id, args.out or f"veritas_proof_{args.id}.zip"))
+        elif args.command == "verify-bundle":
+            result = verify_bundle(args.bundle)
             print(json.dumps(result, indent=2))
             raise SystemExit(0 if result["verified"] else 1)
         else:

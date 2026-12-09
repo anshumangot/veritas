@@ -16,6 +16,7 @@ what was registered. A Solidity contract is included for anchoring the same fing
 - Metrics: total/annualized return, volatility, Sharpe, max drawdown, 1-day historical VaR (95%), trades
 - No look-ahead: signals formed at close *t* trade on *t → t+1*; transaction costs on every position change
 - Registry with **real verification**: re-runs the stored experiment from the archived dataset and compares all four hashes
+- **Tamper-evident**: hash-chained, Ed25519-signed records plus downloadable offline proof bundles
 - REST API (OpenAPI docs at `/docs`) and a CLI
 - Hardhat project with the `ExperimentRegistry` smart contract and tests
 
@@ -42,6 +43,9 @@ python -m veritas.cli backtest --data data/sample_prices.csv --fast 20 --slow 50
 python -m veritas.cli register --data data/sample_prices.csv --fast 20 --slow 50
 python -m veritas.cli list
 python -m veritas.cli verify --id 1                                 # exit code 0 = verified, 1 = mismatch
+python -m veritas.cli integrity                                     # check the signed chain, print head to anchor
+python -m veritas.cli export --id 1 --out proof.zip                 # shareable proof bundle
+python -m veritas.cli verify-bundle proof.zip                       # third-party offline check
 ```
 
 ### Tests
@@ -76,6 +80,19 @@ registering and `code_hash` will (correctly) stop matching; tamper with the data
 `report_hash` fail. Different CPU/library versions can in rare cases change the last floating-point bits;
 pin dependency versions for strict reproducibility.
 
+## How close to "100% verified" can it get?
+
+Never literally 100%: no tool can prove data was *honest*. Veritas makes tampering **detectable** at four levels:
+
+1. **Reproducibility:** `verify` recomputes code, dataset, config and report hashes from scratch.
+2. **Tamper-evident registry:** every record stores the hash of the previous one (a hash chain), so editing, deleting or reordering any record is detected (`veritas integrity`, also shown in the UI).
+3. **Signatures:** each record is signed with Ed25519, so a rewritten record cannot be passed off as original without the private key (`data/signing_key.hex`, never commit it).
+4. **Proof bundles:** `veritas export --id 1` creates a zip (record, dataset, report) that a third party checks offline with `veritas verify-bundle proof.zip`, without access to your registry.
+
+**Remaining gap and the fix:** whoever holds the signing key *and* the registry file could rebuild the whole chain. Close it by
+publishing the chain head (`veritas integrity` prints it) somewhere you cannot edit later: a public post, a git commit,
+a timestamping service, or the included smart contract. After that, any rewrite of history is provable.
+
 ## API
 
 | Method | Path | Purpose |
@@ -87,6 +104,8 @@ pin dependency versions for strict reproducibility.
 | `POST` | `/experiments` | Register externally computed hashes |
 | `POST` | `/experiments/{id}/verify` | Compare supplied hashes with registered ones |
 | `POST` | `/api/experiments/{id}/recompute` | Recompute everything and compare |
+| `GET` | `/api/integrity` | Check the signed hash chain, returns the head to publish |
+| `GET` | `/api/experiments/{id}/bundle` | Download a proof bundle (.zip) |
 | `GET` | `/health` | Health check |
 
 ## Smart contract

@@ -48,12 +48,13 @@
 
   <section class="card registry">
     <div class="rowhead"><h2>3 · Registry</h2><button class="link" id="refresh">Refresh</button></div>
+    <div class="chain" id="chain">Checking chain…</div>
     <div class="tablewrap"><table>
       <thead><tr><th>ID</th><th>Name</th><th>Registered (UTC)</th><th>Sharpe</th><th>Report hash</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
     <p class="empty" id="noRows">No experiments registered yet.</p>
-    <p class="note">Verify re-runs the stored experiment from the archived dataset and recomputes all four hashes. A code-hash mismatch means the source changed after registration.</p>
+    <p class="note">Verify re-runs the stored experiment from the archived dataset and recomputes all four hashes. A code-hash mismatch means the source changed after registration. Every record is hash-chained and Ed25519-signed; publish the chain head somewhere public (a tweet, a git commit, a timestamping service) to anchor it. “Proof” downloads a bundle anyone can verify offline.</p>
   </section>
 </main>
 <div id="toast" role="status" aria-live="polite"></div>
