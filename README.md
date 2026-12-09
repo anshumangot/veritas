@@ -11,6 +11,8 @@ what was registered. A Solidity contract is included for anchoring the same fing
 > **Educational prototype, not investment advice.** Historical backtests do not predict future results.
 > Hash matching proves *artifact identity*, not that the data is truthful or the strategy is sound.
 
+Full walkthrough of the project, the code and usage: **[docs/GUIDE.md](docs/GUIDE.md)**.
+
 ## Features
 - Web UI: upload a CSV (or use built-in synthetic data), set parameters, see metrics, equity curve vs. buy & hold, and fingerprints
 - Metrics: total/annualized return, volatility, Sharpe, max drawdown, 1-day historical VaR (95%), trades
