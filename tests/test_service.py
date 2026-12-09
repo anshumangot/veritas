@@ -52,11 +52,11 @@ def test_chain_detects_tampering(sample_csv):
     assert reg.check_chain()["ok"]
     path = data_dir() / "registry.json"
     records = json.loads(path.read_text())
-    records[0]["metrics"]["sharpe_ratio"] = 9.99          # edit a number after the fact
+    records[0]["metrics"]["sharpe_ratio"] = 9.99
     path.write_text(json.dumps(records))
     res = reg.check_chain()
     assert not res["ok"] and res["broken_at"] == 1
-    path.write_text(json.dumps(records[1:]))               # delete the first record
+    path.write_text(json.dumps(records[1:]))
     assert not reg.check_chain()["ok"]
 
 
@@ -68,7 +68,7 @@ def test_signature_forgery_rejected(sample_csv):
     path = data_dir() / "registry.json"
     records = json.loads(path.read_text())
     records[0]["metrics"]["sharpe_ratio"] = 9.99
-    records[0]["record_hash"] = compute_record_hash(records[0])   # re-hash but cannot re-sign
+    records[0]["record_hash"] = compute_record_hash(records[0])
     path.write_text(json.dumps(records))
     assert LocalRegistry().check_chain()["reason"] == "signature is invalid"
 

@@ -1,4 +1,3 @@
-"""Backtest engine. Kept small on purpose so it is easy to read."""
 from __future__ import annotations
 import numpy as np
 import pandas as pd
@@ -28,13 +27,12 @@ def load_prices(path: str) -> pd.Series:
 
 
 def max_drawdown(equity: pd.Series) -> float:
-    """Biggest drop from a previous high, counting from the starting 1.0."""
     curve = pd.concat([pd.Series([1.0]), equity.reset_index(drop=True)], ignore_index=True)
     return float((curve / curve.cummax() - 1.0).min())
 
 
 def _r(x: float) -> float:
-    return round(float(x), 10)  # rounding keeps the report hash the same on different machines
+    return round(float(x), 10)
 
 
 def backtest_ma(
@@ -44,7 +42,6 @@ def backtest_ma(
     transaction_cost_bps: float = 5.0,
     annual_risk_free_rate: float = 0.0,
 ) -> dict:
-    """Moving-average crossover, long or cash. Today's signal is only used for tomorrow's return."""
     if fast < 2 or slow <= fast:
         raise ValueError("Require 2 <= fast < slow")
     if transaction_cost_bps < 0:

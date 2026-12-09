@@ -1,4 +1,3 @@
-"""Hash helpers."""
 from __future__ import annotations
 import hashlib
 import json
@@ -24,7 +23,6 @@ def canonical_json_hash(value: Any) -> str:
 
 
 def source_tree_hash(root: str | Path) -> str:
-    """Hash all .py files in a folder. Line endings are normalised so Windows and Linux give the same answer."""
     root = Path(root)
     entries = []
     for path in sorted(root.rglob("*.py")):

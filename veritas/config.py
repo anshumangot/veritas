@@ -1,4 +1,3 @@
-"""Paths and limits. All runtime data lives under one directory (override with VERITAS_DATA_DIR)."""
 from __future__ import annotations
 import os
 from pathlib import Path

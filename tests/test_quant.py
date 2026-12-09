@@ -28,15 +28,13 @@ def test_invalid_windows_rejected():
 
 
 def test_no_lookahead_signal_is_delayed():
-    # Prices flat, then one huge jump: the strategy cannot capture the jump day itself.
     idx = pd.bdate_range("2020-01-01", periods=60)
     prices = pd.Series([100.0] * 50 + [200.0] + [200.0] * 9, index=idx)
     res = backtest_ma(prices, fast=2, slow=5, transaction_cost_bps=0)
-    assert res["total_return"] < 0.01  # buy-and-hold made +100%
+    assert res["total_return"] < 0.01
 
 
 def test_max_drawdown_counts_loss_from_start():
-    # First return is a loss: drawdown must be measured from the initial 1.0
     assert max_drawdown(pd.Series([0.9, 0.95])) == pytest.approx(-0.10)
 
 

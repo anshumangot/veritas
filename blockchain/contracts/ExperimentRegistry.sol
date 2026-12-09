@@ -1,8 +1,5 @@
-// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-/// @notice Stores content hashes for quantitative research experiments.
-/// @dev Hash registration proves integrity after registration, not truth or model quality.
 contract ExperimentRegistry {
     struct Experiment {
         address researcher;

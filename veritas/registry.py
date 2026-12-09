@@ -1,4 +1,3 @@
-"""Registry stored in a JSON file. Each record points at the one before it."""
 from __future__ import annotations
 import json
 import os
@@ -17,7 +16,6 @@ SEAL_KEYS = ("record_hash", "signature", "public_key")
 
 
 def compute_record_hash(record: dict) -> str:
-    """Hash of the record without the hash/signature fields."""
     return canonical_json_hash({k: v for k, v in record.items() if k not in SEAL_KEYS})
 
 
@@ -37,7 +35,7 @@ class LocalRegistry:
     def _write(self, records: list) -> None:
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(records, indent=2), encoding="utf-8")
-        os.replace(tmp, self.path)  # write to a temp file first so a crash can't leave half a file
+        os.replace(tmp, self.path)
 
     def register(self, record: dict) -> dict:
         with _LOCK:
@@ -66,12 +64,10 @@ class LocalRegistry:
         return {"experiment_id": experiment_id, "verified": all(checks.values()), "checks": checks}
 
     def head(self) -> str:
-        """Hash of the newest record. Post this somewhere public to pin the history."""
         records = self._read()
         return records[-1].get("record_hash", GENESIS) if records else GENESIS
 
     def check_chain(self) -> dict:
-        """Look for edited, deleted, reordered or forged records."""
         prev = GENESIS
         records = sorted(self._read(), key=lambda r: r["id"])
         for r in records:

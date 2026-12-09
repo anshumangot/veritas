@@ -1,4 +1,3 @@
-"""Signs registry records. The private key lives in data/signing_key.hex."""
 from __future__ import annotations
 import os
 
@@ -31,7 +30,6 @@ def public_key_hex() -> str:
 
 
 def sign(message_hex: str) -> tuple[str, str]:
-    """Return (signature_hex, public_key_hex) for a hex digest."""
     key = _private_key()
     return key.sign(bytes.fromhex(message_hex)).hex(), key.public_key().public_bytes(**_RAW).hex()
 

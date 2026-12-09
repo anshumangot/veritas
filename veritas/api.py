@@ -35,7 +35,6 @@ class VerifyIn(BaseModel):
 
 
 async def _resolve_dataset(file: Optional[UploadFile], tmpdir: str) -> Path:
-    """Use the uploaded CSV, or the sample data if none was sent."""
     if file is not None and file.filename:
         content = await file.read(MAX_UPLOAD_BYTES + 1)
         if len(content) > MAX_UPLOAD_BYTES:
@@ -75,20 +74,17 @@ def health():
 @app.post("/api/run")
 async def api_run(file: Optional[UploadFile] = File(None), fast: int = Form(20), slow: int = Form(50),
                   cost_bps: float = Form(5.0), risk_free_rate: float = Form(0.0)):
-    """Run only, nothing saved."""
     return await _run(file, fast, slow, cost_bps, risk_free_rate, register=False)
 
 
 @app.post("/api/register")
 async def api_register(file: Optional[UploadFile] = File(None), fast: int = Form(20), slow: int = Form(50),
                        cost_bps: float = Form(5.0), risk_free_rate: float = Form(0.0)):
-    """Backtest, archive dataset + report, and register the fingerprints."""
     return await _run(file, fast, slow, cost_bps, risk_free_rate, register=True)
 
 
 @app.get("/api/integrity")
 def integrity():
-    """Check the signed hash chain; `head` is the value to publish publicly as an anchor."""
     return LocalRegistry().check_chain()
 
 
@@ -109,7 +105,6 @@ def list_experiments():
 
 @app.post("/experiments")
 def register_experiment(body: ExperimentIn):
-    """Register externally computed hashes."""
     return LocalRegistry().register(body.model_dump())
 
 
@@ -123,7 +118,6 @@ def get_experiment(experiment_id: int):
 
 @app.post("/experiments/{experiment_id}/verify")
 def verify_hashes(experiment_id: int, body: VerifyIn):
-    """Compare supplied hashes with the registered ones."""
     try:
         return LocalRegistry().verify(experiment_id, body.model_dump())
     except KeyError:
@@ -132,7 +126,6 @@ def verify_hashes(experiment_id: int, body: VerifyIn):
 
 @app.post("/api/experiments/{experiment_id}/recompute")
 async def recompute(experiment_id: int, file: Optional[UploadFile] = File(None)):
-    """Re-run the experiment from the archived (or supplied) dataset and compare every hash."""
     with tempfile.TemporaryDirectory() as tmp:
         path = None
         if file is not None and file.filename:

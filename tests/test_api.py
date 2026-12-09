@@ -16,7 +16,7 @@ def test_health_and_ui():
 def test_run_and_register_and_recompute():
     run = client.post("/api/run", data={"fast": 10, "slow": 30})
     assert run.status_code == 200 and len(run.json()["hashes"]["report_hash"]) == 64
-    assert client.get("/experiments").json() == []  # run does not store anything
+    assert client.get("/experiments").json() == []
     reg = client.post("/api/register", data={"fast": 10, "slow": 30}).json()
     assert reg["record"]["id"] == 1 and reg["hashes"] == run.json()["hashes"]
     assert client.post("/api/experiments/1/recompute").json()["verified"] is True
