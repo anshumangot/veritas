@@ -117,19 +117,20 @@ docs/        guide and screenshot
 - anchoring has only been tested against an in-memory test chain, not Sepolia or mainnet
 - a plan proves what you decided before running, but it can't stop you from making many plans and only showing the good one; the chain at least shows how many there were
 
-## Putting it on GitHub
 
-Make an empty repo on github.com (don't add a README or license there), then:
+## Publishing to GitHub
 
-```bash
-git remote add origin https://github.com/<you>/veritas.git
-git push -u origin main
-```
+I created an empty repository on GitHub (no README or license, since the project already has them) and pushed with:
 
-Don't commit `data/` or your signing key. Both are already in `.gitignore`.
+    git remote add origin https://github.com/<your-username>/veritas.git
+    git branch -M main
+    git push -u origin main
 
-To host a demo you need somewhere that runs Python (Render, Railway and similar). GitHub Pages won't work.
-Start command: `uvicorn veritas.api:app --host 0.0.0.0 --port $PORT`
+The `data/` folder holds the signing key, so it is listed in `.gitignore` and never uploaded.
+
+GitHub Pages cannot run this app because it needs Python. To host a live demo, use a service that runs Python, such as Render or Railway, with this start command:
+
+    uvicorn veritas.api:app --host 0.0.0.0 --port $PORT
 
 ## License
 
