@@ -2,8 +2,6 @@
 
 A small tool I built to check that a trading backtest wasn't quietly changed after the fact.
 
-![screenshot](docs/screenshot.png)
-
 ## Why I made this
 
 I got interested in how easy it is to make a backtest look better than it is. Tweak a window, drop a few rows, rerun until it looks good, and nobody reading the final number can tell. I wanted to see whether a result could be locked in at the moment it was produced, so that anyone could rerun it later and check that nothing had changed.
