@@ -140,7 +140,7 @@ it posts the form to `/api/run` and `/api/register`, draws the equity curve as i
 python -m venv .venv
 source .venv/bin/activate         # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python -m pytest -q               # expect: 43 passed
+python -m pytest -q               # includes regression and blockchain tests
 ```
 
 ### Web UI

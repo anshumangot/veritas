@@ -38,14 +38,7 @@ def _r(x: float) -> float:
     return round(float(x), 10)
 
 
-def backtest_ma(
-    prices: pd.Series,
-    fast: int = 20,
-    slow: int = 50,
-    transaction_cost_bps: float = 5.0,
-    annual_risk_free_rate: float = 0.0,
-) -> dict:
-    """long when fast MA is above slow MA, otherwise cash. the signal is shifted a day so there's no peeking."""
+def validate_parameters(prices, fast, slow, transaction_cost_bps, annual_risk_free_rate):
     if fast < 2 or slow <= fast:
         raise ValueError("Require 2 <= fast < slow")
     if not np.isfinite(transaction_cost_bps) or not 0 <= transaction_cost_bps < 10000:
@@ -54,6 +47,17 @@ def backtest_ma(
         raise ValueError("Risk-free rate must be finite and greater than -1")
     if len(prices) <= slow + 2:
         raise ValueError(f"Need more than slow + 2 ({slow + 2}) price observations")
+
+
+def backtest_ma(
+    prices: pd.Series,
+    fast: int = 20,
+    slow: int = 50,
+    transaction_cost_bps: float = 5.0,
+    annual_risk_free_rate: float = 0.0,
+) -> dict:
+    """long when fast MA is above slow MA, otherwise cash. the signal is shifted a day so there's no peeking."""
+    validate_parameters(prices, fast, slow, transaction_cost_bps, annual_risk_free_rate)
 
     frame = pd.DataFrame({"price": prices.astype(float)})
     frame["fast_ma"] = frame["price"].rolling(fast).mean()

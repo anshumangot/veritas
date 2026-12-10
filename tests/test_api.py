@@ -36,6 +36,7 @@ def test_hash_api():
     body = {"name": "x", "code_hash": H, "dataset_hash": H, "config_hash": H, "report_hash": H}
     rec = client.post("/experiments", json=body).json()
     assert client.get(f"/experiments/{rec['id']}").status_code == 200
-    assert client.post(f"/experiments/{rec['id']}/verify", json={k: H for k in body if k != "name"}).json()["verified"]
+    result = client.post(f"/experiments/{rec['id']}/verify", json={k: H for k in body if k != "name"}).json()
+    assert result["hashes_match"] and not result["verified"]
     assert client.get("/experiments/999").status_code == 404
     assert client.post("/experiments", json={**body, "code_hash": "zz"}).status_code == 422

@@ -13,7 +13,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
       - run: pip install -r requirements.txt
-      - run: python -m pytest -q
+      - run: python -c "import web3, eth_tester, eth; from eth_tester import PyEVMBackend; PyEVMBackend()"
+      - run: python -m pytest -q -rs
   contracts:
     runs-on: ubuntu-latest
     defaults:

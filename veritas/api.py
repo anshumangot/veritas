@@ -5,12 +5,15 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.background import BackgroundTask
+import shutil
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .config import MAX_UPLOAD_BYTES, data_dir
 from .registry import LocalRegistry
+from .trials import log_run
 from .sample import write_sample_prices
 from . import chain as chainmod
 from .service import (anchor_experiment, create_experiment, export_bundle, preregister, run_experiment,
@@ -19,6 +22,10 @@ from .service import (anchor_experiment, create_experiment, export_bundle, prere
 STATIC = Path(__file__).parent / "static"
 app = FastAPI(title="Veritas Research Registry", version="0.2.0")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+@app.exception_handler(RuntimeError)
+async def runtime_error(request, exc):
+    return JSONResponse(status_code=503, content={"detail": "Registry or local service unavailable"})
+
 HASH = r"^[a-fA-F0-9]{64}$"
 
 
@@ -57,9 +64,12 @@ async def _run(file, fast, slow, cost_bps, risk_free_rate, register: bool, prere
         try:
             if register:
                 record, report = create_experiment(path, fast, slow, cost_bps, risk_free_rate, prereg_id=prereg_id)
+                log_run(path, {"config": record["config"], "report": report, "hashes": {k: record[k] for k in ("code_hash", "dataset_hash", "config_hash", "report_hash")}})
                 return {"record": record, "report": report, "hashes": {
                     k: record[k] for k in ("code_hash", "dataset_hash", "config_hash", "report_hash")}}
-            return run_experiment(path, fast, slow, cost_bps, risk_free_rate)
+            result = run_experiment(path, fast, slow, cost_bps, risk_free_rate)
+            log_run(path, result)
+            return result
         except ValueError as exc:
             raise HTTPException(400, str(exc))
 
@@ -130,7 +140,8 @@ def bundle(experiment_id: int):
         raise HTTPException(404, "Experiment not found")
     except ValueError as exc:   # plans/studies have no bundle
         raise HTTPException(400, str(exc))
-    return FileResponse(out, media_type="application/zip", filename=out.name)
+    return FileResponse(out, media_type="application/zip", filename=out.name,
+                        background=BackgroundTask(shutil.rmtree, out.parent, ignore_errors=True))
 
 
 @app.get("/experiments")
@@ -141,7 +152,7 @@ def list_experiments():
 
 @app.post("/experiments")
 def register_experiment(body: ExperimentIn):
-    return LocalRegistry().register(body.model_dump())
+    return LocalRegistry().register({**body.model_dump(), "kind": "hash_only"})
 
 
 @app.get("/experiments/{experiment_id}")
@@ -155,7 +166,12 @@ def get_experiment(experiment_id: int):
 @app.post("/experiments/{experiment_id}/verify")
 def verify_hashes(experiment_id: int, body: VerifyIn):
     try:
-        return LocalRegistry().verify(experiment_id, body.model_dump())
+        reg = LocalRegistry()
+        result = reg.verify(experiment_id, body.model_dump())
+        result["hashes_match"] = result["verified"]
+        result["verified"] = False
+        result["verification_scope"] = "fingerprint comparison only; no recomputation"
+        return result
     except KeyError:
         raise HTTPException(404, "Experiment not found")
 

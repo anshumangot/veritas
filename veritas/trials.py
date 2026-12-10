@@ -52,3 +52,16 @@ def disclosure(data_path, registry_path=None) -> dict:
         out.update(sharpe_spread=round(spread, 6), luck_bonus=round(bonus, 6),
                    best_sharpe_after_haircut=round(best - bonus, 6))
     return out
+
+
+def log_run(data_path, run, registry_path=None):
+    """Record a completed API run using the same settings identity as CLI trials."""
+    cfg = run["config"]
+    config = {"fast": cfg["fast_window"], "slow": cfg["slow_window"],
+              "cost_bps": cfg["transaction_cost_bps"]}
+    if cfg["annual_risk_free_rate"] != 0:
+        config["risk_free_rate"] = cfg["annual_risk_free_rate"]
+    return _registry(registry_path).register({
+        "kind": "trial", "name": "TRIAL", **run["hashes"],
+        "config_hash": canonical_json_hash(config), "config": config,
+        "metrics": {"sharpe_ratio": run["report"]["sharpe_ratio"]}})

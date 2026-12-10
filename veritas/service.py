@@ -12,7 +12,7 @@ import pandas
 
 from .config import PROJECT_ROOT, data_dir
 from .integrity import canonical_json_hash, sha256_bytes, sha256_file, source_tree_hash
-from .quant import backtest_ma, load_prices
+from .quant import backtest_ma, load_prices, validate_parameters
 from . import chain as chainmod
 from .registry import FIELDS, LocalRegistry, compute_record_hash
 from .signing import verify_signature
@@ -74,12 +74,7 @@ def preregister(data_path: str | Path, fast: int, slow: int, cost_bps: float = 5
                 risk_free_rate: float = 0.0, hypothesis: str = "",
                 registry_path: str | Path | None = None) -> dict:
     prices = load_prices(str(data_path))
-    if fast < 2 or slow <= fast:
-        raise ValueError("Require 2 <= fast < slow")
-    if cost_bps < 0:
-        raise ValueError("Transaction costs cannot be negative")
-    if len(prices) <= slow + 2:
-        raise ValueError(f"Need more than slow + 2 ({slow + 2}) price observations")
+    validate_parameters(prices, fast, slow, cost_bps, risk_free_rate)
     config = build_config(fast, slow, cost_bps, risk_free_rate)
     dataset_hash = sha256_file(data_path)
     record = {
@@ -146,6 +141,8 @@ def verify_experiment(experiment_id: int, data_path: str | Path | None = None,
         chain = reg.check_chain()
         return {"experiment_id": experiment_id, "kind": "preregistration", "checks": checks,
                 "chain_ok": chain["ok"], "chain": chain, "verified": all(checks.values()) and chain["ok"]}
+    if not record.get("config"):
+        raise ValueError("Hash-only record cannot be recomputed")
     cfg = record["config"]
     run = run_experiment(data, cfg["fast_window"], cfg["slow_window"],
                          cfg["transaction_cost_bps"], cfg["annual_risk_free_rate"])
@@ -165,6 +162,8 @@ def verify_experiment(experiment_id: int, data_path: str | Path | None = None,
         result["prereg"] = {"id": record["prereg_id"], "matches": matches}
         result["verified"] = result["verified"] and matches
     result["onchain"] = check_onchain(experiment_id, run["hashes"], anchor)
+    if result["onchain"]["anchored"] and not result["onchain"]["checked"]:
+        result["verified"] = False
     if result["onchain"]["checked"]:
         result["verified"] = result["verified"] and result["onchain"]["match"]
     return result
@@ -188,6 +187,8 @@ def anchor_experiment(experiment_id: int, anchor=None, registry_path: str | Path
     record = LocalRegistry(registry_path).get(experiment_id)
     if record is None:
         raise KeyError(experiment_id)
+    if not record.get("config") or record.get("kind") == "hash_only":
+        raise ValueError("Only computed experiments can be anchored")
     if record.get("kind") == "preregistration":
         raise ValueError("Anchor the experiment, not the plan")
     if record.get("kind") == "study":
@@ -210,7 +211,10 @@ def export_bundle(experiment_id: int, out_path: str | Path, registry_path: str |
         raise ValueError("Plans have no report to bundle")
     if record.get("kind") == "study":
         raise ValueError("Only experiments can be bundled, not studies")
+    if not record.get("dataset_file") or not record.get("report_file"):
+        raise ValueError("Hash-only record has no proof bundle")
     out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("record.json", json.dumps(record, indent=2, sort_keys=True))
         z.write(record["dataset_file"], "dataset.csv")
@@ -223,12 +227,20 @@ def export_bundle(experiment_id: int, out_path: str | Path, registry_path: str |
 def verify_bundle(bundle_path: str | Path) -> dict:
     """check a proof zip without needing the registry"""
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(bundle_path) as z:
-        z.extractall(tmp)
-        record = json.loads((Path(tmp) / "record.json").read_text())
+        required = {"record.json", "dataset.csv", "report.json"}
+        if not required.issubset(z.namelist()) or len(z.namelist()) != len(set(z.namelist())):
+            raise ValueError("Invalid proof bundle members")
+        for name in required:
+            if z.getinfo(name).file_size > 50 * 1024 * 1024:
+                raise ValueError("Proof member too large")
+        record = json.loads(z.read("record.json"))
+        (Path(tmp) / "dataset.csv").write_bytes(z.read("dataset.csv"))
+        bundled_report_hash = sha256_bytes(z.read("report.json"))
         cfg = record["config"]
         run = run_experiment(Path(tmp) / "dataset.csv", cfg["fast_window"], cfg["slow_window"],
                              cfg["transaction_cost_bps"], cfg["annual_risk_free_rate"])
     checks = {f: run["hashes"][f] == record[f] for f in FIELDS}
+    checks["bundled_report_hash"] = bundled_report_hash == record["report_hash"]
     checks["record_hash"] = compute_record_hash(record) == record.get("record_hash")
     checks["signature"] = bool(record.get("signature")) and verify_signature(
         record.get("public_key", ""), record["signature"], record.get("record_hash", ""))

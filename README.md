@@ -165,3 +165,7 @@ Don't upload the `data/` folder. It holds the signing key and is listed in `.git
 ## License
 
 MIT
+
+### Verification scope
+
+The hash-only API compares supplied fingerprints (`hashes_match`); it does not certify execution (`verified` remains false). Use the recomputation endpoint for computed experiments. Proof bundles check the actual report bytes as well as recomputed hashes. An unavailable recorded blockchain anchor prevents full verification. Dashboard runs and registrations are recorded in the local trial ledger. A local ledger is not a guarantee of complete disclosure; external runs can be omitted. This is a single-user research prototype, not a public multi-user service. Source changes invalidate old code fingerprints; retain the original source version for historical verification.

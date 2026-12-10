@@ -138,8 +138,8 @@ async function loadRegistry() {
     $("noRows").hidden = rows.length > 0;
     $("rows").innerHTML = rows.map((r) => `<tr data-id="${r.id}"><td>#${r.id}</td><td>${esc(r.name)}${r.kind === "preregistration" ? '<span class="tag">plan</span>' : ""}${r.prereg_id ? `<span class="tag">plan #${r.prereg_id}</span>` : ""}${r.anchor ? `<span class="tag" title="tx ${esc(r.anchor.tx_hash)}">on-chain</span>` : ""}</td>
       <td>${esc((r.registered_at || "").slice(0, 19).replace("T", " "))}</td>
-      <td>${r.metrics ? r.metrics.sharpe_ratio.toFixed(2) : "–"}</td><td class="hash">${esc((r.report_hash || r.config_hash).slice(0, 16))}…</td>
-      <td>${r.dataset_file ? `<button class="btn verify" data-id="${r.id}">Verify</button> ${r.kind === "preregistration" ? "" : `<a class="btn" href="/api/experiments/${r.id}/bundle">Proof</a>`}${chainOn && r.kind !== "preregistration" && !r.anchor ? ` <button class="btn anchor" data-id="${r.id}">Anchor</button>` : ""}` : '<span class="hash">hash-only</span>'} <span class="res"></span></td></tr>`).join("");
+      <td>${Number.isFinite(r.metrics?.sharpe_ratio) ? r.metrics.sharpe_ratio.toFixed(2) : "–"}</td><td class="hash">${esc((r.report_hash || r.config_hash).slice(0, 16))}…</td>
+      <td>${r.dataset_file && r.kind !== "study" ? `<button class="btn verify" data-id="${r.id}">Verify</button> ${r.kind === "preregistration" ? "" : `<a class="btn" href="/api/experiments/${r.id}/bundle">Proof</a>`}${chainOn && r.kind !== "preregistration" && !r.anchor ? ` <button class="btn anchor" data-id="${r.id}">Anchor</button>` : ""}` : '<span class="hash">hash-only</span>'} <span class="res"></span></td></tr>`).join("");
   } catch (e) { toast(e.message, true); }
 }
 
