@@ -2,6 +2,7 @@
 
 A small tool I built to check that a trading backtest wasn't quietly changed after the fact.
 
+
 ## Why I made this
 
 I got interested in how easy it is to make a backtest look better than it is. Tweak a window, drop a few rows, rerun until it looks good, and nobody reading the final number can tell. I wanted to see whether a result could be locked in at the moment it was produced, so that anyone could rerun it later and check that nothing had changed.
@@ -135,11 +136,11 @@ It only sees backtests run through it, so it makes honest disclosure checkable r
 
 ```
 veritas/     backtest, hashing, registry, signing, API, CLI, web page, study (research.py), try ledger (trials.py)
-tests/       pytest tests (43)
+tests/       pytest tests
 blockchain/  Hardhat project and the contract
 scripts/     sample data, tamper demo, selection-bias study, try ledger, real-data download
 real_data/   real daily prices used by the study
-docs/        guide, study write-up and screenshot
+docs/        guide, study write-up and diagnostics
 ```
 
 ## Known limits

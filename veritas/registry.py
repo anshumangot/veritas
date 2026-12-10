@@ -30,7 +30,10 @@ class LocalRegistry:
 
     def _read(self) -> list:
         try:
-            return json.loads(self.path.read_text(encoding="utf-8"))
+            records = json.loads(self.path.read_text(encoding="utf-8"))
+            if not isinstance(records, list) or any(not isinstance(r, dict) for r in records):
+                raise RuntimeError("Registry must contain a list of records")
+            return records
         except json.JSONDecodeError as exc:
             raise RuntimeError(f"Registry file {self.path} is corrupted: {exc}") from exc
 
@@ -72,21 +75,25 @@ class LocalRegistry:
         records = self._read()
         return records[-1].get("record_hash", GENESIS) if records else GENESIS
 
-    def check_chain(self) -> dict:
+    def check_chain(self, expected_head: str | None = None) -> dict:
         """walk the chain and report the first problem"""
         prev = GENESIS
-        records = sorted(self._read(), key=lambda r: r["id"])
-        for r in records:
+        records = self._read()
+        for expected_id, r in enumerate(records, 1):
             problem = None
-            if "record_hash" not in r:
+            if r.get("id") != expected_id:
+                problem = "record sequence broken"
+            elif "record_hash" not in r:
                 problem = "record is not sealed (legacy entry)"
             elif r.get("prev_hash") != prev:
                 problem = "chain link broken (a record was removed, inserted or reordered)"
             elif compute_record_hash(r) != r["record_hash"]:
                 problem = "record contents were modified after registration"
-            elif not verify_signature(r["public_key"], r["signature"], r["record_hash"]):
+            elif not verify_signature(r.get("public_key", ""), r.get("signature", ""), r["record_hash"]):
                 problem = "signature is invalid"
             if problem:
-                return {"ok": False, "count": len(records), "broken_at": r["id"], "reason": problem, "head": self.head()}
+                return {"ok": False, "count": len(records), "broken_at": r.get("id", expected_id), "reason": problem, "head": self.head()}
             prev = r["record_hash"]
+        if expected_head is not None and prev != expected_head:
+            return {"ok": False, "count": len(records), "broken_at": None, "reason": "trusted checkpoint mismatch", "head": prev}
         return {"ok": True, "count": len(records), "broken_at": None, "reason": None, "head": self.head()}

@@ -4,7 +4,9 @@ import json
 import os
 from pathlib import Path
 
-from web3 import Web3
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from web3 import Web3
 
 from .config import PROJECT_ROOT, data_dir
 from .registry import FIELDS
@@ -19,7 +21,7 @@ def _b32(hex_hash: str) -> bytes:
 class ChainAnchor:
     def __init__(self, w3: Web3, address: str, account: str | None = None, private_key: str | None = None):
         self.w3 = w3
-        self.contract = w3.eth.contract(address=Web3.to_checksum_address(address), abi=ABI)
+        self.contract = w3.eth.contract(address=w3.to_checksum_address(address), abi=ABI)
         self.private_key = private_key
         self.account = w3.eth.account.from_key(private_key).address if private_key else account
 
@@ -58,6 +60,7 @@ def from_env() -> ChainAnchor | None:
             address = json.loads(deployed.read_text()).get("address")
     if not (rpc and key and address):
         return None
+    from web3 import Web3
     return ChainAnchor(Web3(Web3.HTTPProvider(rpc, request_kwargs={"timeout": 10})), address, private_key=key)
 
 

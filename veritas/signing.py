@@ -41,5 +41,5 @@ def verify_signature(public_key: str, signature: str, message_hex: str) -> bool:
         Ed25519PublicKey.from_public_bytes(bytes.fromhex(public_key)).verify(
             bytes.fromhex(signature), bytes.fromhex(message_hex))
         return True
-    except (InvalidSignature, ValueError):
+    except (InvalidSignature, ValueError, TypeError):
         return False

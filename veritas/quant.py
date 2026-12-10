@@ -48,8 +48,10 @@ def backtest_ma(
     """long when fast MA is above slow MA, otherwise cash. the signal is shifted a day so there's no peeking."""
     if fast < 2 or slow <= fast:
         raise ValueError("Require 2 <= fast < slow")
-    if transaction_cost_bps < 0:
-        raise ValueError("Transaction costs cannot be negative")
+    if not np.isfinite(transaction_cost_bps) or not 0 <= transaction_cost_bps < 10000:
+        raise ValueError("Transaction costs must be finite and in [0, 10000) bps")
+    if not np.isfinite(annual_risk_free_rate) or annual_risk_free_rate <= -1:
+        raise ValueError("Risk-free rate must be finite and greater than -1")
     if len(prices) <= slow + 2:
         raise ValueError(f"Need more than slow + 2 ({slow + 2}) price observations")
 

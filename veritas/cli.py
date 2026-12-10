@@ -32,7 +32,8 @@ def main(argv=None):
     v.add_argument("--id", type=int, required=True)
     v.add_argument("--data", help="original CSV (defaults to the archived copy)")
     sub.add_parser("list", help="list registered experiments")
-    sub.add_parser("integrity", help="check the signed hash chain and print the head to publish/anchor")
+    integrity = sub.add_parser("integrity", help="check the signed hash chain and print the head to publish/anchor")
+    integrity.add_argument("--expected-head", help="independently trusted current registry head")
     e = sub.add_parser("export", help="write a proof bundle (.zip) for third-party verification")
     e.add_argument("--id", type=int, required=True)
     e.add_argument("--out", default=None)
@@ -59,7 +60,7 @@ def main(argv=None):
             print(json.dumps(result, indent=2))
             raise SystemExit(0 if result["verified"] else 1)
         elif args.command == "integrity":
-            res = LocalRegistry().check_chain()
+            res = LocalRegistry().check_chain(args.expected_head)
             print(json.dumps(res, indent=2))
             raise SystemExit(0 if res["ok"] else 1)
         elif args.command == "export":
@@ -73,7 +74,7 @@ def main(argv=None):
                 print(f"#{r['id']:<4} {r['name']:<24} {r['registered_at'][:19]}  {r.get('kind', 'experiment')}")
     except KeyError:
         raise SystemExit("Experiment not found")
-    except (ValueError, FileNotFoundError) as exc:
+    except (ValueError, FileNotFoundError, RuntimeError) as exc:
         raise SystemExit(f"Error: {exc}")
 
 
