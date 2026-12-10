@@ -1,3 +1,4 @@
+"""run, register, verify, export"""
 from __future__ import annotations
 import json
 import platform
@@ -25,7 +26,7 @@ def build_config(fast: int, slow: int, cost_bps: float, risk_free_rate: float) -
         "transaction_cost_bps": cost_bps,
         "annual_risk_free_rate": risk_free_rate,
         "trading_days_per_year": 252,
-        "signal_execution": "next_observation",
+        "signal_execution": "next_observation",   # so changing it changes the config hash
     }
 
 
@@ -60,6 +61,7 @@ def run_experiment(data_path: str | Path, fast: int, slow: int, cost_bps: float 
 
 
 def archive_dataset(data_path: str | Path, dataset_hash: str) -> Path:
+    """saved under its hash so it's never overwritten"""
     folder = data_dir() / "datasets"
     folder.mkdir(exist_ok=True)
     target = folder / f"{dataset_hash[:16]}.csv"
@@ -97,6 +99,7 @@ def preregister(data_path: str | Path, fast: int, slow: int, cost_bps: float = 5
 def create_experiment(data_path: str | Path, fast: int, slow: int, cost_bps: float = 5.0,
                       risk_free_rate: float = 0.0, registry_path: str | Path | None = None,
                       prereg_id: int | None = None):
+    """if prereg_id is given the run has to match that plan"""
     run = run_experiment(data_path, fast, slow, cost_bps, risk_free_rate)
     h, report = run["hashes"], run["report"]
     reg = LocalRegistry(registry_path)
@@ -127,10 +130,13 @@ def create_experiment(data_path: str | Path, fast: int, slow: int, cost_bps: flo
 
 def verify_experiment(experiment_id: int, data_path: str | Path | None = None,
                       registry_path: str | Path | None = None, anchor=None) -> dict:
+    """rerun and compare all four hashes, plus the chain, the plan and the anchor"""
     reg = LocalRegistry(registry_path)
     record = reg.get(experiment_id)
     if record is None:
         raise KeyError(experiment_id)
+    if record.get("kind") == "study":
+        raise ValueError("This is a study record. Verify it with: python scripts/run_selection_study.py --verify ID")
     data = Path(data_path) if data_path else Path(record.get("dataset_file", ""))
     if not data.is_file():
         raise FileNotFoundError("Archived dataset is missing; supply the original CSV to verify")
@@ -148,6 +154,7 @@ def verify_experiment(experiment_id: int, data_path: str | Path | None = None,
     chain = reg.check_chain()
     result["chain_ok"] = chain["ok"]
     result["chain"] = chain
+    # different python/pandas can shift floats slightly, so this is shown separately
     result["environment_match"] = record.get("environment") in (None, environment())
     result["verified"] = result["verified"] and chain["ok"]
     if record.get("prereg_id") is not None:
@@ -183,6 +190,8 @@ def anchor_experiment(experiment_id: int, anchor=None, registry_path: str | Path
         raise KeyError(experiment_id)
     if record.get("kind") == "preregistration":
         raise ValueError("Anchor the experiment, not the plan")
+    if record.get("kind") == "study":
+        raise ValueError("Studies cannot be anchored; anchor an experiment")
     if experiment_id in chainmod.load_anchors():
         raise ValueError("Already anchored")
     anchor = anchor or chainmod.from_env()
@@ -199,6 +208,8 @@ def export_bundle(experiment_id: int, out_path: str | Path, registry_path: str |
         raise KeyError(experiment_id)
     if record.get("kind") == "preregistration":
         raise ValueError("Plans have no report to bundle")
+    if record.get("kind") == "study":
+        raise ValueError("Only experiments can be bundled, not studies")
     out = Path(out_path)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("record.json", json.dumps(record, indent=2, sort_keys=True))
@@ -210,6 +221,7 @@ def export_bundle(experiment_id: int, out_path: str | Path, registry_path: str |
 
 
 def verify_bundle(bundle_path: str | Path) -> dict:
+    """check a proof zip without needing the registry"""
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(bundle_path) as z:
         z.extractall(tmp)
         record = json.loads((Path(tmp) / "record.json").read_text())

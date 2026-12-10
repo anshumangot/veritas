@@ -38,6 +38,8 @@ What it does **not** prove: that the data was honest or that the strategy is any
 | `veritas/service.py` | Run, register, verify, export and verify proof bundles |
 | `veritas/registry.py` | JSON registry with hash chain and chain checking |
 | `veritas/signing.py` | Ed25519 key creation, signing and signature checks |
+| `veritas/research.py` | Selection-bias study on simulated and real prices (see `docs/STUDY.md`) |
+| `veritas/trials.py` | Try ledger: records every backtest and removes the luck bonus |
 | `veritas/chain.py` | Writes hashes to the smart contract and checks them (web3) |
 | `veritas/api.py` | FastAPI app: REST endpoints and serves the UI |
 | `veritas/cli.py` | Command-line interface |
@@ -138,7 +140,7 @@ it posts the form to `/api/run` and `/api/register`, draws the equity curve as i
 python -m venv .venv
 source .venv/bin/activate         # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python -m pytest -q               # expect: 24 passed
+python -m pytest -q               # expect: 43 passed
 ```
 
 ### Web UI

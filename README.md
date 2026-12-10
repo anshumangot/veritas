@@ -18,6 +18,8 @@ I got interested in how easy it is to make a backtest look better than it is. Tw
 - can write an experiment's hashes to the smart contract, so a rewritten local history gets caught
 - can recompute everything later and tell you if anything changed
 - exports a zip "proof" that someone else can check on their own machine
+- includes a study on real prices of how much reporting only the best of many tries inflates a backtest
+- keeps a ledger of every backtest you run, so the number of tries is recorded and the luck bonus can be removed
 
 There's a web page, a REST API and a command line.
 
@@ -96,14 +98,50 @@ and set `VERITAS_CONTRACT` to the deployed address. Once configured, the web pag
 
 More detail on the code is in [docs/GUIDE.md](docs/GUIDE.md).
 
+## Selection-bias study (real data)
+
+Veritas also asks why verification matters. On real prices (Brent crude and ten currencies against the US dollar, cut into 94 windows), a researcher picks the best of N moving-average rules on the first four years, and the same rule is then tested on the next two years it never saw.
+
+| Tries | Reported Sharpe | Later Sharpe | Gap |
+|---|---|---|---|
+| 1 (plan fixed in advance) | 0.20 | 0.18 | 0.02 |
+| 5 | 0.50 | 0.18 | 0.32 |
+| 25 | 0.65 | 0.19 | 0.46 |
+| 40 | 0.68 | 0.20 | 0.49 |
+
+The strategies have a small real edge (about 0.19), and reporting the best of 40 promises about 3.5 times that. In money terms, an investor putting Rs 1 crore into a best-of-25 pitch was promised about Rs 3.9 lakh a year more than was delivered. The standard textbook formula for the luck bonus predicts the size of the gap reasonably well, but it needs the number of tries, and that is what a Veritas record provides.
+
+One result to keep in mind: in one of six settings tested, even a single plan fixed in advance overpromised. Pre-registration stops selection bias, not changes in the market.
+
+```bash
+python scripts/run_selection_study.py --real --scenario --chart study.png
+python scripts/run_selection_study.py --real --register     # fingerprint it
+python scripts/run_selection_study.py --verify 1            # re-run and check every hash
+python scripts/run_selection_study.py --data nifty.csv reliance.csv --scenario   # your own price files
+```
+
+Your own price files (`date` and `close` columns, at least 1,500 daily rows each) can be used instead with `--data`. Full method, data checks, robustness table, dated real examples and limits are in [docs/STUDY.md](docs/STUDY.md). The price files are in `real_data/` (sources in `real_data/SOURCES.md`) so a study is tied to exact bytes.
+
+### Try ledger
+
+Every backtest run through the ledger is saved, winners and losers, in its own signed, hash-chained file. A report then says how many different settings were tried on a dataset and removes the textbook luck bonus for that many tries from the best Sharpe ratio.
+
+```bash
+python scripts/try_ledger.py run --data data/sample_prices.csv --fast 20 --slow 50
+python scripts/try_ledger.py report --data data/sample_prices.csv
+```
+
+It only sees backtests run through it, so it makes honest disclosure checkable rather than cheating impossible.
+
 ## Layout
 
 ```
-veritas/     backtest, hashing, registry, signing, API, CLI, web page
-tests/       pytest tests
+veritas/     backtest, hashing, registry, signing, API, CLI, web page, study (research.py), try ledger (trials.py)
+tests/       pytest tests (43)
 blockchain/  Hardhat project and the contract
-scripts/     sample data generator
-docs/        guide and screenshot
+scripts/     sample data, tamper demo, selection-bias study, try ledger, real-data download
+real_data/   real daily prices used by the study
+docs/        guide, study write-up and screenshot
 ```
 
 ## Known limits
@@ -112,7 +150,10 @@ docs/        guide and screenshot
 - floating point results can differ slightly between library versions, which changes the report hash, so pin versions if you need exact matches
 - the registry is a JSON file, so it's fine for one person and not for many users at once
 - anchoring has only been tested against an in-memory test chain, not Sepolia or mainnet
+- the study uses one rule (moving-average crossover) on oil and currencies, and windows from different currencies are not independent, so its error bars are a bit too small
+- verification shows the tries within one researcher; it does not fix picking the best of many managers
 - a plan proves what you decided before running, but it can't stop you from making many plans and only showing the good one; the chain at least shows how many there were
+
 
 ## Hosting a demo
 

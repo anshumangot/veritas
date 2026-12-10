@@ -1,3 +1,4 @@
+"""the registry: a json file, each record chained to the previous one and signed"""
 from __future__ import annotations
 import json
 import os
@@ -16,6 +17,7 @@ SEAL_KEYS = ("record_hash", "signature", "public_key")
 
 
 def compute_record_hash(record: dict) -> str:
+    # seal fields come from this hash, so leave them out
     return canonical_json_hash({k: v for k, v in record.items() if k not in SEAL_KEYS})
 
 
@@ -33,16 +35,19 @@ class LocalRegistry:
             raise RuntimeError(f"Registry file {self.path} is corrupted: {exc}") from exc
 
     def _write(self, records: list) -> None:
+        """write to a temp file then swap, so it's never half written"""
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(records, indent=2), encoding="utf-8")
         os.replace(tmp, self.path)
 
     def register(self, record: dict) -> dict:
+        """append a record: id, link to the previous hash, hash it, sign it"""
         with _LOCK:
             records = self._read()
             record = dict(record)
             record["id"] = max((r["id"] for r in records), default=0) + 1
             record["registered_at"] = datetime.now(timezone.utc).isoformat()
+            # link to the previous record
             record["prev_hash"] = records[-1].get("record_hash", GENESIS) if records else GENESIS
             record["record_hash"] = compute_record_hash(record)
             record["signature"], record["public_key"] = sign(record["record_hash"])
@@ -68,6 +73,7 @@ class LocalRegistry:
         return records[-1].get("record_hash", GENESIS) if records else GENESIS
 
     def check_chain(self) -> dict:
+        """walk the chain and report the first problem"""
         prev = GENESIS
         records = sorted(self._read(), key=lambda r: r["id"])
         for r in records:

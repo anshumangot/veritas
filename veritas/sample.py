@@ -1,3 +1,4 @@
+"""fake prices for demos and tests"""
 from __future__ import annotations
 from pathlib import Path
 import numpy as np

@@ -1,3 +1,4 @@
+"""rest api and the web page"""
 from __future__ import annotations
 import tempfile
 from pathlib import Path
@@ -127,6 +128,8 @@ def bundle(experiment_id: int):
         export_bundle(experiment_id, out)
     except KeyError:
         raise HTTPException(404, "Experiment not found")
+    except ValueError as exc:   # plans/studies have no bundle
+        raise HTTPException(400, str(exc))
     return FileResponse(out, media_type="application/zip", filename=out.name)
 
 

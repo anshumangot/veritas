@@ -1,3 +1,4 @@
+"""ed25519 key, sign and verify"""
 from __future__ import annotations
 import os
 
@@ -11,6 +12,7 @@ _RAW = dict(encoding=serialization.Encoding.Raw, format=serialization.PublicForm
 
 
 def _private_key() -> Ed25519PrivateKey:
+    """makes the key on first use. keep data/signing_key.hex private"""
     path = data_dir() / "signing_key.hex"
     if not path.exists():
         key = Ed25519PrivateKey.generate()

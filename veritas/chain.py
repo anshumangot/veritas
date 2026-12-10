@@ -1,3 +1,4 @@
+"""write hashes to the contract and check them (web3)"""
 from __future__ import annotations
 import json
 import os
@@ -47,6 +48,7 @@ class ChainAnchor:
 
 
 def from_env() -> ChainAnchor | None:
+    """None if the env vars aren't set"""
     rpc = os.environ.get("VERITAS_RPC_URL")
     key = os.environ.get("VERITAS_PRIVATE_KEY")
     address = os.environ.get("VERITAS_CONTRACT")

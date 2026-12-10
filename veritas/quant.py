@@ -1,3 +1,4 @@
+"""moving average backtest and the metrics"""
 from __future__ import annotations
 import numpy as np
 import pandas as pd
@@ -6,6 +7,7 @@ PRICE_ALIASES = ("close", "adj close", "adj_close", "adjclose", "adjusted close"
 
 
 def load_prices(path: str) -> pd.Series:
+    """read the csv, sort by date, reject bad prices"""
     df = pd.read_csv(path)
     df.columns = [str(c).strip().lower() for c in df.columns]
     price_col = next((c for c in PRICE_ALIASES if c in df.columns), None)
@@ -32,6 +34,7 @@ def max_drawdown(equity: pd.Series) -> float:
 
 
 def _r(x: float) -> float:
+    """round so the report hash is the same on every machine"""
     return round(float(x), 10)
 
 
@@ -42,6 +45,7 @@ def backtest_ma(
     transaction_cost_bps: float = 5.0,
     annual_risk_free_rate: float = 0.0,
 ) -> dict:
+    """long when fast MA is above slow MA, otherwise cash. the signal is shifted a day so there's no peeking."""
     if fast < 2 or slow <= fast:
         raise ValueError("Require 2 <= fast < slow")
     if transaction_cost_bps < 0:
@@ -52,13 +56,14 @@ def backtest_ma(
     frame = pd.DataFrame({"price": prices.astype(float)})
     frame["fast_ma"] = frame["price"].rolling(fast).mean()
     frame["slow_ma"] = frame["price"].rolling(slow).mean()
-    frame["signal"] = (frame["fast_ma"] > frame["slow_ma"]).astype(float)
+    frame["signal"] = (frame["fast_ma"] > frame["slow_ma"]).astype(float)   # 1 = hold, 0 = cash
+    # shift a day: today's signal can only trade tomorrow, otherwise we're peeking
     frame["position"] = frame["signal"].shift(1).fillna(0.0)
     frame["asset_return"] = frame["price"].pct_change().fillna(0.0)
     frame["turnover"] = frame["position"].diff().abs().fillna(frame["position"].abs())
-    cost = transaction_cost_bps / 10_000.0
+    cost = transaction_cost_bps / 10_000.0   # bps -> fraction
     frame["strategy_return"] = frame["position"] * frame["asset_return"] - frame["turnover"] * cost
-    frame = frame.dropna()
+    frame = frame.dropna()   # drop the warm-up days
     if frame.empty:
         raise ValueError("No valid backtest observations")
 
@@ -69,7 +74,7 @@ def backtest_ma(
     years = n / 252.0
     final = float(equity.iloc[-1])
     std = float(returns.std(ddof=1)) if n > 1 else 0.0
-    daily_rf = (1.0 + annual_risk_free_rate) ** (1.0 / 252.0) - 1.0
+    daily_rf = (1.0 + annual_risk_free_rate) ** (1.0 / 252.0) - 1.0   # annual -> daily
     sharpe = float(np.sqrt(252) * (returns - daily_rf).mean() / std) if std > 0 else 0.0
     return {
         "observations": int(n),
