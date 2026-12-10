@@ -49,3 +49,5 @@ a.btn{text-decoration:none;display:inline-block;padding:6px 12px;font-size:13px}
 label.wide{margin:12px 0 0}textarea{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:9px 10px;font:inherit;resize:vertical;width:100%}
 .plan{margin:12px 0 0;padding:8px 12px;border:1px solid var(--acc);border-radius:10px;font-size:13px}
 .actions{margin-top:14px}.tag{font-size:11px;border-radius:6px;padding:1px 6px;margin-left:6px;background:rgba(108,140,255,.18);color:var(--acc)}
+
+.brand-logo{width:48px;height:48px;object-fit:contain;border-radius:12px;flex-shrink:0}
